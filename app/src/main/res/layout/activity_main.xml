@@ -112,9 +112,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="▥▥▥▥▥▥▥"
+                    android:text="@string/media_icon"
                     android:textColor="#BFC1C4"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/timecode_text"
@@ -122,7 +122,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
                     android:layout_marginEnd="14dp"
-                    android:text="00:00:00:00"
+                    android:text="@string/timecode_format"
                     android:textColor="#E8E8E8"
                     android:textSize="15sp"
                     android:fontFamily="monospace" />
@@ -132,9 +132,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="CAMERA STARTING"
+                    android:text="@string/camera_starting"
                     android:textColor="#BFC1C4"
-                    android:textSize="9sp"
+                    android:textSize="12sp"
                     android:letterSpacing="0.04" />
 
                 <TextView
@@ -142,16 +142,16 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="HDR OFF"
+                    android:text="@string/hdr_off"
                     android:textColor="#BFC1C4"
-                    android:textSize="10sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/codec_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="H.264"
+                    android:text="@string/codec_h264"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
 
@@ -160,7 +160,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="BAT --"
+                    android:text="@string/battery_unknown"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
 
@@ -169,14 +169,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="APP --"
+                    android:text="@string/battery_unknown"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="FRAME LINES 3×3"
+                    android:text="@string/frame_lines_label"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
             </LinearLayout>
@@ -205,14 +205,14 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="▣"
+                    android:text="@string/all_files_icon"
                     android:textColor="#E8B64C"
                     android:textSize="18sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="ALL FILES"
+                    android:text="@string/all_files"
                     android:textColor="#E8B64C"
                     android:textSize="9sp"
                     android:letterSpacing="0.04" />
@@ -225,7 +225,7 @@
                 android:gravity="center_vertical"
                 android:layout_marginStart="3dp"
                 android:paddingStart="8dp"
-                android:text="NO CLIPS RECORDED"
+                android:text="@string/no_clips"
                 android:textColor="#686D73"
                 android:textSize="10sp"
                 android:letterSpacing="0.05" />
@@ -261,7 +261,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="48dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -271,18 +271,20 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:gravity="center_vertical"
-                        android:text="PROJECT 01"
+                        android:text="@string/project_default"
                         android:textColor="#F2F2F2"
                         android:textSize="12sp"
                         android:letterSpacing="0.05" />
 
                     <TextView
                         android:id="@+id/menu_button"
-                        android:layout_width="32dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:contentDescription="Project menu"
+                        android:minWidth="48dp"
+                        android:minHeight="48dp"
+                        android:contentDescription="@string/project_menu"
                         android:gravity="center"
-                        android:text="+"
+                        android:text="@string/menu_icon"
                         android:textColor="#E8B64C"
                         android:textSize="25sp" />
                 </LinearLayout>
@@ -315,7 +317,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="28dp"
+                    android:layout_height="48dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -324,7 +326,7 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:gravity="center_vertical"
-                        android:text="CLIP"
+                        android:text="@string/clip_label"
                         android:textColor="#BFC1C4"
                         android:textSize="10sp" />
 
@@ -333,7 +335,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:gravity="center"
-                        android:text="001"
+                        android:text="@string/clip_number_format"
                         android:textColor="#E8E8E8"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -400,12 +402,12 @@
             <TextView
                 android:id="@+id/grab_button"
                 android:layout_width="70dp"
-                android:layout_height="38dp"
+                android:layout_height="48dp"
                 android:layout_marginEnd="8dp"
                 android:background="@drawable/grab_button_bg"
-                android:contentDescription="Capture frame"
+                android:contentDescription="@string/capture_frame"
                 android:gravity="center"
-                android:text="GRAB"
+                android:text="@string/grab"
                 android:textColor="#FFFFFF"
                 android:textSize="10sp"
                 android:letterSpacing="0.04" />
@@ -415,9 +417,9 @@
                 android:layout_width="68dp"
                 android:layout_height="68dp"
                 android:background="@drawable/record_button_bg"
-                android:contentDescription="Start recording"
+                android:contentDescription="@string/start_recording"
                 android:gravity="center"
-                android:text="REC"
+                android:text="@string/record"
                 android:textColor="#F05B50"
                 android:textSize="11sp"
                 android:letterSpacing="0.04" />
