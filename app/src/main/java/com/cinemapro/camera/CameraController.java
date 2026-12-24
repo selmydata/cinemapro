@@ -345,8 +345,11 @@ public final class CameraController {
             if (withAudio) recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
             recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            recorder.setOutputFile(outputDescriptor != null
-                    ? outputDescriptor.getFileDescriptor() : outputFile.getAbsolutePath());
+            if (outputDescriptor != null) {
+                recorder.setOutputFile(outputDescriptor.getFileDescriptor());
+            } else {
+                recorder.setOutputFile(outputFile.getAbsolutePath());
+            }
             recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
             if (withAudio) {
                 recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
