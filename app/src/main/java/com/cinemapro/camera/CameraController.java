@@ -14,6 +14,9 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
 import android.media.ImageReader;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.media.MediaFormat;
 import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
@@ -59,6 +62,7 @@ public final class CameraController {
     private CaptureRequest.Builder request;
     private CameraCharacteristics characteristics;
     private StreamConfigurationMap streamMap;
+    private List<MediaCodecInfo.VideoCapabilities> avcEncoderCapabilities = Collections.emptyList();
     private String cameraId;
     private Surface previewSurface;
     private Listener listener;
@@ -101,6 +105,7 @@ public final class CameraController {
             cameraId = findBackCamera();
             characteristics = manager.getCameraCharacteristics(cameraId);
             streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            avcEncoderCapabilities = discoverAvcEncoderCapabilities();
             imageThread = new HandlerThread("CinemaProImageCapture");
             imageThread.start();
             imageHandler = new Handler(imageThread.getLooper());
@@ -142,11 +147,59 @@ public final class CameraController {
         return ids[0];
     }
 
+    private List<MediaCodecInfo.VideoCapabilities> discoverAvcEncoderCapabilities() {
+        List<MediaCodecInfo.VideoCapabilities> result = new ArrayList<>();
+        MediaCodecList codecList = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+        for (MediaCodecInfo info : codecList.getCodecInfos()) {
+            if (!info.isEncoder()) continue;
+            for (String type : info.getSupportedTypes()) {
+                if (!MediaFormat.MIMETYPE_VIDEO_AVC.equalsIgnoreCase(type)) continue;
+                try {
+                    MediaCodecInfo.CodecCapabilities capabilities = info.getCapabilitiesForType(type);
+                    if (capabilities.videoCapabilities != null) {
+                        result.add(capabilities.getVideoCapabilities());
+                    }
+                } catch (IllegalArgumentException ignored) { }
+            }
+        }
+        return result;
+    }
+
+    private boolean encoderSupportsSize(Size size) {
+        if (avcEncoderCapabilities.isEmpty()) return true;
+        for (MediaCodecInfo.VideoCapabilities capabilities : avcEncoderCapabilities) {
+            if (capabilities.isSizeSupported(size.getWidth(), size.getHeight())) return true;
+        }
+        return false;
+    }
+
+    private boolean encoderSupportsRate(Size size, int fps) {
+        if (avcEncoderCapabilities.isEmpty()) return fps <= 30;
+        for (MediaCodecInfo.VideoCapabilities capabilities : avcEncoderCapabilities) {
+            if (capabilities.areSizeAndRateSupported(size.getWidth(), size.getHeight(), fps)) return true;
+        }
+        return false;
+    }
+
+    private int recommendedVideoBitRate(Size size, int fps) {
+        long target = (long) size.getWidth() * size.getHeight() * fps / 6L;
+        for (MediaCodecInfo.VideoCapabilities capabilities : avcEncoderCapabilities) {
+            if (capabilities.areSizeAndRateSupported(size.getWidth(), size.getHeight(), fps)) {
+                android.util.Range<Integer> range = capabilities.getBitrateRange();
+                return (int) Math.max(range.getLower(), Math.min(range.getUpper(), target));
+            }
+        }
+        return (int) Math.max(4_000_000L, Math.min(24_000_000L, target));
+    }
+
     public List<Size> getSupportedVideoSizes() {
         if (streamMap == null) return Collections.emptyList();
         Size[] sizes = streamMap.getOutputSizes(MediaRecorder.class);
         if (sizes == null || sizes.length == 0) return Collections.emptyList();
-        List<Size> result = new ArrayList<>(Arrays.asList(sizes));
+        List<Size> result = new ArrayList<>();
+        for (Size size : sizes) {
+            if (encoderSupportsSize(size)) result.add(size);
+        }
         Collections.sort(result, new Comparator<Size>() {
             @Override public int compare(Size a, Size b) {
                 long areaA = (long) a.getWidth() * a.getHeight();
@@ -174,6 +227,18 @@ public final class CameraController {
         return size.getWidth() + "×" + size.getHeight();
     }
 
+    public static String formatResolutionLabel(Size size) {
+        if (size == null) return "N/A";
+        int longSide = Math.max(size.getWidth(), size.getHeight());
+        int shortSide = Math.min(size.getWidth(), size.getHeight());
+        if (longSide >= 3800 && shortSide >= 2000) return "4K";
+        if (longSide >= 2500 && shortSide >= 1300) return "1440p";
+        if (longSide >= 1900 && shortSide >= 1000) return "1080p";
+        if (longSide >= 1250 && shortSide >= 680) return "720p";
+        if (longSide >= 800 && shortSide >= 430) return "480p";
+        return formatSize(size);
+    }
+
     public List<Integer> getSupportedFrameRates(Size size) {
         if (characteristics == null || streamMap == null || size == null) return Collections.emptyList();
         Range<Integer>[] ranges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -185,16 +250,20 @@ public final class CameraController {
         } catch (IllegalArgumentException ignored) {
             // Some HALs omit duration metadata for an otherwise advertised output size.
         }
-        int durationLimit = minDurationNs > 0L ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : Integer.MAX_VALUE;
+        // A zero minimum-duration value means the HAL did not provide a per-size
+        // throughput limit. Use a conservative 30 FPS ceiling rather than assuming
+        // the camera can sustain the upper end of a global AE range at this size.
+        int durationLimit = minDurationNs > 0L
+                ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : 30;
 
         int[] commonRates = new int[]{15, 24, 25, 30, 48, 50, 60, 90, 120};
         TreeSet<Integer> result = new TreeSet<>();
         for (Range<Integer> range : ranges) {
             for (int rate : commonRates) {
-                if (range.contains(rate) && rate <= durationLimit) result.add(rate);
+                if (range.contains(rate) && rate <= durationLimit && encoderSupportsRate(size, rate)) {
+                    result.add(rate);
+                }
             }
-            int upper = Math.min(range.getUpper(), durationLimit);
-            if (upper >= range.getLower() && upper > 0) result.add(upper);
         }
         return new ArrayList<>(result);
     }
@@ -549,9 +618,7 @@ public final class CameraController {
             }
             recorder.setVideoSize(selectedSize.getWidth(), selectedSize.getHeight());
             recorder.setVideoFrameRate(selectedFps);
-            long pixelsPerSecond = (long) selectedSize.getWidth() * selectedSize.getHeight() * selectedFps;
-            int bitRate = (int) Math.max(8_000_000L, Math.min(60_000_000L, pixelsPerSecond / 6L));
-            recorder.setVideoEncodingBitRate(bitRate);
+            recorder.setVideoEncodingBitRate(recommendedVideoBitRate(selectedSize, selectedFps));
             recorder.setOrientationHint(getOutputOrientation());
             recorder.prepare();
 
