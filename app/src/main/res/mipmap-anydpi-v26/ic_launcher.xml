@@ -1,4 +1,16 @@
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@android:color/black" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-</adaptive-icon>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#101114" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#F39234" android:pathData="M24,35h60a7,7 0,0 1,7 7v35a7,7 0,0 1,-7 7h-60a7,7 0,0 1,-7 -7v-35a7,7 0,0 1,7 -7z"/>
+    <path android:fillColor="#F39234" android:pathData="M35,28l7,-9h24l7,9z"/>
+    <path android:fillColor="#101114" android:pathData="M31,43a17,17 0,1 0,34 0a17,17 0,1 0,-34 0z"/>
+    <path android:fillColor="#F39234" android:pathData="M38,43a10,10 0,1 0,20 0a10,10 0,1 0,-20 0z"/>
+    <path android:fillColor="#101114" android:pathData="M43,43a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z"/>
+    <path android:fillColor="#101114" android:pathData="M71,44h11v5h-11z"/>
+    <path android:fillColor="#101114" android:pathData="M71,54h11v5h-11z"/>
+    <path android:fillColor="#101114" android:pathData="M71,64h11v5h-11z"/>
+    <path android:fillColor="#F39234" android:pathData="M24,88h60v3h-60z"/>
+</vector>
