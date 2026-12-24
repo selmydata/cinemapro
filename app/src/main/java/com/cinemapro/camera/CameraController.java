@@ -208,19 +208,22 @@ public final class CameraController {
     }
 
     public String getLensLabel(String id) {
-        if (id == null) return "CAMERA ?";
+        if (id == null) return context.getString(R.string.lens_camera);
         try {
             CameraCharacteristics c = manager.getCameraCharacteristics(id);
             Integer facing = c.get(CameraCharacteristics.LENS_FACING);
             String side = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT
-                    ? "FRONT" : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
-                    ? "EXTERNAL" : "BACK";
+                    ? context.getString(R.string.lens_front)
+                    : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
+                    ? context.getString(R.string.lens_external)
+                    : context.getString(R.string.lens_back);
             float[] focalLengths = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
             String optics = focalLengths != null && focalLengths.length > 0
-                    ? String.format(Locale.US, "%.1fmm", focalLengths[0]) : "CAMERA";
-            return side + " · " + optics + " · ID " + id;
+                    ? context.getString(R.string.lens_focal_length_format, focalLengths[0])
+                    : context.getString(R.string.lens_camera);
+            return context.getString(R.string.lens_optics_format, side, optics, id);
         } catch (CameraAccessException e) {
-            return "CAMERA · ID " + id;
+            return context.getString(R.string.lens_camera_id_format, id);
         }
     }
 
