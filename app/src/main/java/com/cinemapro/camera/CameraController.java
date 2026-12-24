@@ -529,6 +529,9 @@ public final class CameraController {
                 || !getSupportedFrameRates(size).contains(fps)) return false;
         Range<Integer> range = findFrameRateRange(size, fps);
         if (range == null) return false;
+        Size previousSize = selectedSize;
+        int previousFps = selectedFps;
+        Range<Integer> previousRange = selectedFpsRange;
         boolean sizeChanged = selectedSize == null || !selectedSize.equals(size);
         selectedSize = size;
         selectedFps = fps;
@@ -541,7 +544,14 @@ public final class CameraController {
                 session = null;
                 request = null;
             }
-            configurePreviewBufferSize(size);
+            if (!configurePreviewBufferSize(size)) {
+                selectedSize = previousSize;
+                selectedFps = previousFps;
+                selectedFpsRange = previousRange;
+                if (previousSize != null) configurePreviewBufferSize(previousSize);
+                if (restartPreview) startPreview();
+                return false;
+            }
             recreateImageReader(size);
             if (restartPreview) startPreview();
         }
