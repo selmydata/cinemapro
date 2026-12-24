@@ -6,7 +6,7 @@
 ""Build" (https://img.shields.io/github/actions/workflow/status/selmydata/cinemapro/android-ci.yml?style=for-the-badge&logo=githubactions&label=Build)" (https://github.com/selmydata/cinemapro/actions)
 ""Release" (https://img.shields.io/badge/Release-Alpha-orange?style=for-the-badge)" (https://github.com/selmydata/cinemapro/releases)
 
-"DOWNLOAD APK" (https://github.com/selmydata/cinemapro/releases) · "REPORT A BUG" (https://github.com/selmydata/cinemapro/issues) · "SOURCE CODE" (https://github.com/selmydata/cinemapro)
+[DOWNLOAD APK](https://github.com/selmydata/cinemapro/releases) · [REPORT A BUG](https://github.com/selmydata/cinemapro/issues) · [SOURCE CODE](https://github.com/selmydata/cinemapro)
 </div>
 Professional Camera App for Android.
 
@@ -44,8 +44,8 @@ Bug reports & feedback
 
 Found something broken? Have a device compatibility report?
 
-"Open an issue on GitHub" (https://github.com/selmydata/cinemapro/issues).
-"Get in touch with the Discord Community Server" (https://discord.gg/ZW5MvMxgKW)
+[Open an issue on GitHub](https://github.com/selmydata/cinemapro/issues).
+[Get in touch with the Discord Community Server](https://discord.gg/ZW5MvMxgKW)
 When reporting a camera issue, include your device model, Android version, selected lens, max resolution and frame rate.
 
 ---
