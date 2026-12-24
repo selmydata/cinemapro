@@ -424,7 +424,12 @@ public final class MainActivity extends Activity {
         options.add("AUTO");
         for (Integer value : values) options.add(String.valueOf(value));
         pick("ISO", options.toArray(new String[0]), value -> {
-            iso = value;
+            if ("AUTO".equals(value)) {
+                iso = "AUTO";
+                shutter = "AUTO";
+            } else {
+                iso = value;
+            }
             applyExposureControls();
             refresh();
         });
@@ -443,13 +448,121 @@ public final class MainActivity extends Activity {
         options.add("AUTO");
         for (int denominator : denominators) {
             long exposureNs = 1_000_000_000L / denominator;
-            if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()) {
+            long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
+            if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()
+                    && exposureNs <= framePeriodNs) {
                 options.add("1/" + denominator);
             }
         }
         pick("Shutter speed", options.toArray(new String[0]), value -> {
-            shutter = value;
+            if ("AUTO".equals(value)) {
+                iso = "AUTO";
+                shutter = "AUTO";
+            } else {
+                shutter = value;
+            }
             applyExposureControls();
+            refresh();
+        });
+    }
+
+    private void chooseLook() {
+        if (!cameraReady()) return;
+        int[] supported = camera.supportedEffectModes();
+        List<String> labels = new ArrayList<>();
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF)) labels.add("STANDARD");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO)) labels.add("MONO");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA)) labels.add("SEPIA");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA)) labels.add("AQUA");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE)) labels.add("NEGATIVE");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add("SOLARIZE");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add("POSTERIZE");
+        if (labels.isEmpty()) {
+            unsupported("Camera color effects");
+            return;
+        }
+        pick("Camera look", labels.toArray(new String[0]), value -> {
+            look = value;
+            applyLook();
+            refresh();
+        });
+    }
+
+    private void applyLook() {
+        if (camera == null) return;
+        int mode;
+        switch (look) {
+            case "MONO": mode = CaptureRequest.CONTROL_EFFECT_MODE_MONO; break;
+            case "SEPIA": mode = CaptureRequest.CONTROL_EFFECT_MODE_SEPIA; break;
+            case "AQUA": mode = CaptureRequest.CONTROL_EFFECT_MODE_AQUA; break;
+            case "NEGATIVE": mode = CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE; break;
+            case "SOLARIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE; break;
+            case "POSTERIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE; break;
+            default: mode = CaptureRequest.CONTROL_EFFECT_MODE_OFF; look = "STANDARD";
+        }
+        if (contains(camera.supportedEffectModes(), mode)) {
+            camera.setColorEffectMode(mode);
+        } else {
+            look = "STANDARD";
+            camera.setColorEffectMode(CaptureRequest.CONTROL_EFFECT_MODE_OFF);
+        }
+    }
+
+    private void chooseLens() {
+        if (!cameraReady()) return;
+        if (camera.isRecording()) {
+            Toast.makeText(this, "Stop recording before switching cameras.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<String> ids = camera.getAvailableLensIds();
+        if (ids.isEmpty()) {
+            unsupported("Camera switching");
+            return;
+        }
+        String[] labels = new String[ids.size()];
+        int selected = 0;
+        for (int i = 0; i < ids.size(); i++) {
+            labels[i] = camera.getLensLabel(ids.get(i));
+            if (ids.get(i).equals(camera.getCurrentCameraId())) selected = i;
+        }
+        pick("Camera lens", labels, value -> {
+            int index = -1;
+            for (int i = 0; i < labels.length; i++) if (labels[i].equals(value)) index = i;
+            if (index >= 0 && camera.switchCamera(ids.get(index))) {
+                lens = labels[index];
+                status.setText("SWITCHING CAMERA");
+                refresh();
+            }
+        });
+    }
+
+    private void chooseFocus() {
+        if (!cameraReady()) return;
+        if (!camera.supportsManualFocus()) {
+            unsupported("Manual focus");
+            return;
+        }
+        float minimumDistance = camera.minimumFocusDistance();
+        List<String> options = new ArrayList<>();
+        options.add("AF");
+        options.add("INFINITY");
+        if (minimumDistance >= 0.5f) options.add("2m");
+        if (minimumDistance >= 1.0f) options.add("1m");
+        if (minimumDistance >= 2.0f) options.add("0.5m");
+        if (minimumDistance >= 4.0f) options.add("0.25m");
+        options.add("NEAR");
+        pick("Focus distance", options.toArray(new String[0]), value -> {
+            focus = value;
+            if ("AF".equals(value)) {
+                camera.setManualFocus(false, 0f);
+            } else if ("INFINITY".equals(value)) {
+                camera.setManualFocus(true, 0f);
+            } else if ("NEAR".equals(value)) {
+                camera.setManualFocus(true, minimumDistance);
+            } else {
+                float meters = Float.parseFloat(value.substring(0, value.length() - 1));
+                camera.setManualFocus(true, 1f / meters);
+            }
             refresh();
         });
     }
@@ -479,15 +592,16 @@ public final class MainActivity extends Activity {
         if (camera == null) return;
         boolean autoIso = "AUTO".equals(iso);
         boolean autoShutter = "AUTO".equals(shutter);
-        if (autoIso && autoShutter) {
+        if (autoIso || autoShutter) {
+            // Camera2 manual exposure requires AE_OFF with both sensor values specified.
+            // Returning either control to AUTO therefore resets the pair, rather than
+            // leaving one UI value changed while the sensor remains in manual mode.
+            iso = "AUTO";
+            shutter = "AUTO";
             camera.setManualIso(false, 400);
             camera.setManualExposure(false, 1_000_000_000L / Math.max(1, parseFps()));
-            return;
-        }
-        if (autoIso || autoShutter) {
-            status.setText("SET ISO + SHUTTER");
-            Toast.makeText(this, "Set both ISO and shutter to use manual exposure.",
-                    Toast.LENGTH_LONG).show();
+            status.setText("AUTO EXPOSURE");
+            refresh();
             return;
         }
 
@@ -582,33 +696,49 @@ public final class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        pick("Cinema Pro", new String[]{"Project settings", "Open project", "Cinema library",
-                "Dynamic range", "Frame lines", "Grid lines", "Level", "Audio settings", "Tips"},
-                value -> {
-                    if ("Open project".equals(value)) showProject();
-                    else if ("Frame lines".equals(value)) {
-                        View lines = findViewById(R.id.frame_lines);
-                        lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-                    } else {
-                        Toast.makeText(this, value + " settings are not implemented yet.",
-                                Toast.LENGTH_SHORT).show();
-                    }
-                });
+        pick("Cinema Pro", new String[]{"Project settings", "Cinema library",
+                "Frame lines", "Audio recording"}, value -> {
+            if ("Project settings".equals(value)) showProject();
+            else if ("Cinema library".equals(value)) showClips();
+            else if ("Frame lines".equals(value)) {
+                View lines = findViewById(R.id.frame_lines);
+                lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            } else if ("Audio recording".equals(value)) {
+                showAudioSettings();
+            }
+        });
+    }
+
+    private void showAudioSettings() {
+        String[] choices = new String[]{"Microphone on", "Microphone off"};
+        int selected = audioEnabled ? 0 : 1;
+        new AlertDialog.Builder(this).setTitle("Audio recording")
+                .setSingleChoiceItems(choices, selected, (dialog, which) -> {
+                    audioEnabled = which == 0;
+                    preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
+                    Toast.makeText(this, audioEnabled ? "Audio recording enabled." :
+                            "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                }).setNegativeButton("Close", null).show();
     }
 
     private void showProject() {
-        new AlertDialog.Builder(this).setTitle("Project 01")
-                .setItems(new String[]{"New project", "Open project",
-                        "Resolution · " + resolution, "Frame rate · " + fps}, (dialog, which) -> {
-                    if (which == 0) {
-                        Toast.makeText(this, "Project persistence is not implemented yet.",
-                                Toast.LENGTH_SHORT).show();
-                    } else if (which == 2) {
-                        chooseResolution();
-                    } else if (which == 3) {
-                        chooseFrameRate();
-                    }
-                }).show();
+        String currentName = preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setText(currentName);
+        new AlertDialog.Builder(this).setTitle("Project settings")
+                .setView(name)
+                .setPositiveButton("Save name", (dialog, which) -> {
+                    String value = name.getText().toString().trim();
+                    if (value.isEmpty()) value = "PROJECT 01";
+                    preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
+                    ((TextView) findViewById(R.id.project_title)).setText(value);
+                })
+                .setNeutralButton("Resolution", (dialog, which) -> chooseResolution())
+                .setNegativeButton("Frame rate", (dialog, which) -> chooseFrameRate())
+                .show();
     }
 
     private void showClips() {
