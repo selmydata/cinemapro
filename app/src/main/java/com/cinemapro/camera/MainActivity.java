@@ -55,14 +55,14 @@ public final class MainActivity extends Activity {
     private SharedPreferences preferences;
     private Size selectedSize;
 
-    private String resolution = "AUTO";
-    private String fps = "AUTO";
-    private String iso = "AUTO";
-    private String shutter = "AUTO";
-    private String wb = "AUTO";
-    private String lens = "1×";
-    private String look = "STANDARD";
-    private String focus = "AF";
+    private String resolution;
+    private String fps;
+    private String iso;
+    private String shutter;
+    private String wb;
+    private String lens;
+    private String look;
+    private String focus;
     private boolean previewSurfaceReady;
     private boolean initializedCameraMode;
     private boolean recording;
@@ -101,22 +101,30 @@ public final class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        resolution = getString(R.string.auto);
+        fps = getString(R.string.auto);
+        iso = getString(R.string.auto);
+        shutter = getString(R.string.auto);
+        wb = getString(R.string.auto);
+        lens = getString(R.string.lens_camera);
+        look = getString(R.string.standard);
+        focus = getString(R.string.focus_af);
         preview = findViewById(R.id.camera_preview);
         status = findViewById(R.id.status_text);
         ((TextView) findViewById(R.id.project_title)).setText(
-                preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
+                preferences.getString(PREF_PROJECT_NAME, getString(R.string.project_default)));
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         adjustPreviewBounds());
 
-        setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
-        setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
-        setControl(R.id.look_control, "LOOK", look, this::chooseLook);
-        setControl(R.id.lens_control, "LENS", lens, this::chooseLens);
-        setControl(R.id.iso_control, "ISO", iso, this::chooseIso);
-        setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
-        setControl(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
-        setControl(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
+        setControl(R.id.resolution_control, getString(R.string.control_resolution), resolution, this::chooseResolution);
+        setControl(R.id.fps_control, getString(R.string.control_fps), fps, this::chooseFrameRate);
+        setControl(R.id.look_control, getString(R.string.control_look), look, this::chooseLook);
+        setControl(R.id.lens_control, getString(R.string.control_lens), lens, this::chooseLens);
+        setControl(R.id.iso_control, getString(R.string.control_iso), iso, this::chooseIso);
+        setControl(R.id.wb_control, getString(R.string.control_wb), wb, this::chooseWhiteBalance);
+        setControl(R.id.shutter_control, getString(R.string.control_shutter), shutter, this::chooseShutter);
+        setControl(R.id.focus_control, getString(R.string.control_focus), focus, this::chooseFocus);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -219,10 +227,10 @@ public final class MainActivity extends Activity {
 
     private void promptSilentRecording() {
         new AlertDialog.Builder(this)
-                .setTitle("Microphone permission denied")
-                .setMessage("This video will not contain audio. Record video without audio?")
-                .setPositiveButton("Record without audio", (dialog, which) -> startRecordingWithMode(false))
-                .setNegativeButton("Cancel", null)
+                .setTitle(getString(R.string.microphone_permission_denied))
+                .setMessage(getString(R.string.silent_recording_question))
+                .setPositiveButton(getString(R.string.record_without_audio), (dialog, which) -> startRecordingWithMode(false))
+                .setNegativeButton(getString(R.string.cancel), null)
                 .show();
     }
 
@@ -234,10 +242,10 @@ public final class MainActivity extends Activity {
         }
 
         TextView hdr = findViewById(R.id.hdr_readout);
-        if (hdr != null) hdr.setText("HDR OFF");
+        if (hdr != null) hdr.setText(getString(R.string.hdr_off));
 
         TextView codec = findViewById(R.id.codec_readout);
-        if (codec != null) codec.setText("H.264");
+        if (codec != null) codec.setText(getString(R.string.codec_h264));
 
         TextView batteryText = findViewById(R.id.battery_readout);
         if (batteryText != null) {
@@ -246,9 +254,10 @@ public final class MainActivity extends Activity {
                 int level = battery.getIntExtra("level", -1);
                 int scale = battery.getIntExtra("scale", 100);
                 batteryText.setText(level >= 0 && scale > 0
-                        ? "BAT " + (level * 100 / scale) + "%" : "BAT --");
+                        ? getString(R.string.battery_percent, level * 100 / scale)
+                        : getString(R.string.battery_unknown));
             } else {
-                batteryText.setText("BAT --");
+                batteryText.setText(getString(R.string.battery_unknown));
             }
         }
 
@@ -256,14 +265,14 @@ public final class MainActivity extends Activity {
         if (memory != null) {
             Runtime runtime = Runtime.getRuntime();
             long usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
-            memory.setText("APP " + usedMb + "MB");
+            memory.setText(getString(R.string.app_memory, usedMb));
         }
 
         TextView clipNumber = findViewById(R.id.clip_number);
         if (clipNumber != null && canReadCinemaMedia() && !recording) {
             int videos = 0;
             for (MediaItem item : queryCinemaMedia()) if (item.video) videos++;
-            clipNumber.setText(String.format(Locale.US, "%03d", videos + 1));
+            clipNumber.setText(String.format(Locale.US, getString(R.string.clip_number_format), videos + 1));
         }
     }
 
@@ -282,7 +291,7 @@ public final class MainActivity extends Activity {
         long hours = totalSeconds / 3600L;
         long minutes = (totalSeconds / 60L) % 60L;
         long seconds = totalSeconds % 60L;
-        timecode.setText(String.format(Locale.US, "%02d:%02d:%02d:%02d",
+        timecode.setText(String.format(Locale.US, getString(R.string.timecode_format),
                 hours, minutes, seconds, frames));
     }
 
@@ -295,7 +304,7 @@ public final class MainActivity extends Activity {
         camera.open(preview.getHolder(), savedCameraId, new CameraController.Listener() {
             @Override public void onReady() {
                 runOnUiThread(() -> {
-                    status.setText("CAMERA READY");
+                    status.setText(getString(R.string.camera_ready));
                     if (!initializedCameraMode) {
                         configureInitialVideoMode();
                         initializedCameraMode = true;
@@ -333,7 +342,7 @@ public final class MainActivity extends Activity {
                                 camera.getCurrentCameraId()).apply();
                         refresh();
                     }
-                    status.setText("CAMERA ERROR");
+                    status.setText(getString(R.string.camera_error));
                     uiHandler.removeCallbacks(timecodeTicker);
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
                 });
@@ -343,7 +352,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     recording = true;
                     recordingStartedAtMs = SystemClock.elapsedRealtime();
-                    status.setText("RECORDING");
+                    status.setText(getString(R.string.recording));
                     ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
                     updateRecordButton();
                     uiHandler.removeCallbacks(timecodeTicker);
@@ -360,10 +369,10 @@ public final class MainActivity extends Activity {
                     updateReadouts();
                     if (savedLocation != null) {
                         String destination = savedLocation.startsWith("content://")
-                                ? "Movies/CinemaPro"
-                                : "app-specific Movies/CinemaPro storage";
-                        Toast.makeText(MainActivity.this, "Video saved to " + destination + ".",
-                                Toast.LENGTH_LONG).show();
+                                ? getString(R.string.public_movies_folder)
+                                : getString(R.string.private_movies_folder);
+                        Toast.makeText(MainActivity.this,
+                                getString(R.string.video_saved, destination), Toast.LENGTH_LONG).show();
                     } else {
                         Toast.makeText(MainActivity.this, "Recording was not saved.",
                                 Toast.LENGTH_LONG).show();
@@ -377,9 +386,10 @@ public final class MainActivity extends Activity {
                     status.setText("CAMERA READY");
                     refreshClipSummary();
                     String destination = savedLocation.startsWith("content://")
-                            ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
-                    Toast.makeText(MainActivity.this, "Frame saved to " + destination + ".",
-                            Toast.LENGTH_LONG).show();
+                            ? getString(R.string.public_pictures_folder)
+                            : getString(R.string.private_pictures_folder);
+                    Toast.makeText(MainActivity.this,
+                            getString(R.string.frame_saved, destination), Toast.LENGTH_LONG).show();
                 });
             }
 
@@ -397,7 +407,7 @@ public final class MainActivity extends Activity {
         if (sizes.isEmpty()) {
             resolution = "N/A";
             fps = "N/A";
-            status.setText("NO VIDEO OUTPUT");
+            status.setText(getString(R.string.no_video_output));
             refresh();
             Toast.makeText(this, "Camera2 did not advertise a MediaRecorder output size.",
                     Toast.LENGTH_LONG).show();
@@ -416,7 +426,7 @@ public final class MainActivity extends Activity {
                 ? savedFps : camera.getMaxFrameRate(selectedSize);
 
         if (chosenFps <= 0 || !camera.setVideoMode(selectedSize, chosenFps)) {
-            status.setText("UNSUPPORTED VIDEO MODE");
+            status.setText(getString(R.string.unsupported_video_mode));
             Toast.makeText(this, "No compatible Camera2 video frame-rate mode was found.",
                     Toast.LENGTH_LONG).show();
             return;
@@ -431,7 +441,7 @@ public final class MainActivity extends Activity {
     private void chooseResolution() {
         if (!cameraReady()) return;
         if (camera.isRecording()) {
-            Toast.makeText(this, "Stop recording before changing resolution.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.stop_before_resolution), Toast.LENGTH_SHORT).show();
             return;
         }
         List<Size> sizes = camera.getSupportedVideoSizes();
@@ -446,14 +456,14 @@ public final class MainActivity extends Activity {
         }
 
         new AlertDialog.Builder(this)
-                .setTitle("Supported video resolution")
+                .setTitle(getString(R.string.media_resolution_title))
                 .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
                     Size nextSize = sizes.get(which);
                     List<Integer> rates = camera.getSupportedFrameRates(nextSize);
                     int nextFps = rates.contains(parseFps())
                             ? parseFps() : camera.getMaxFrameRate(nextSize);
                     if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
-                        Toast.makeText(this, "That resolution has no usable frame-rate mode.",
+                        Toast.makeText(this, getString(R.string.invalid_video_resolution),
                                 Toast.LENGTH_LONG).show();
                     } else {
                         selectedSize = nextSize;
@@ -473,23 +483,23 @@ public final class MainActivity extends Activity {
     private void chooseFrameRate() {
         if (!cameraReady() || selectedSize == null) return;
         if (camera.isRecording()) {
-            Toast.makeText(this, "Stop recording before changing frame rate.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.stop_before_fps), Toast.LENGTH_SHORT).show();
             return;
         }
         List<Integer> rates = camera.getSupportedFrameRates(selectedSize);
         if (rates.isEmpty()) {
-            Toast.makeText(this, "No frame rates are reported for this video size.",
+            Toast.makeText(this, getString(R.string.no_fps_for_size),
                     Toast.LENGTH_LONG).show();
             return;
         }
         String[] labels = new String[rates.size()];
         int selectedIndex = 0;
         for (int i = 0; i < rates.size(); i++) {
-            labels[i] = rates.get(i) + " FPS";
+            labels[i] = getString(R.string.fps_format, rates.get(i));
             if (rates.get(i) == parseFps()) selectedIndex = i;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Supported frame rates")
+                .setTitle(getString(R.string.supported_frame_rates_title))
                 .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
                     int nextFps = rates.get(which);
                     if (camera.setVideoMode(selectedSize, nextFps)) {
@@ -498,7 +508,7 @@ public final class MainActivity extends Activity {
                         refresh();
                         adaptManualShutterForFrameRate();
                     } else {
-                        Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
+                        Toast.makeText(this, getString(R.string.camera_rejected_fps),
                                 Toast.LENGTH_LONG).show();
                     }
                     dialog.dismiss();
@@ -573,7 +583,7 @@ public final class MainActivity extends Activity {
                 if (shutter == null) {
                     iso = "AUTO";
                     shutter = "AUTO";
-                    Toast.makeText(this, "This frame rate leaves no supported manual shutter time.",
+                    Toast.makeText(this, getString(R.string.no_manual_shutter_for_fps),
                             Toast.LENGTH_LONG).show();
                 }
             }
@@ -611,7 +621,7 @@ public final class MainActivity extends Activity {
                 if (iso == null) {
                     iso = "AUTO";
                     shutter = "AUTO";
-                    Toast.makeText(this, "Manual ISO is unavailable on this camera.",
+                    Toast.makeText(this, getString(R.string.manual_iso_unavailable),
                             Toast.LENGTH_LONG).show();
                 }
             }
@@ -632,10 +642,10 @@ public final class MainActivity extends Activity {
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add("SOLARIZE");
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add("POSTERIZE");
         if (labels.isEmpty()) {
-            unsupported("Camera color effects");
+            unsupported(getString(R.string.camera_color_effects));
             return;
         }
-        pick("Camera look", labels.toArray(new String[0]), value -> {
+        pick(getString(R.string.camera_look), labels.toArray(new String[0]), value -> {
             look = value;
             applyLook();
             refresh();
@@ -665,12 +675,12 @@ public final class MainActivity extends Activity {
     private void chooseLens() {
         if (!cameraReady()) return;
         if (camera.isRecording()) {
-            Toast.makeText(this, "Stop recording before switching cameras.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.stop_before_lens_switch), Toast.LENGTH_SHORT).show();
             return;
         }
         List<String> ids = camera.getAvailableLensIds();
         if (ids.isEmpty()) {
-            unsupported("Camera switching");
+            unsupported(getString(R.string.camera_switching));
             return;
         }
         String[] labels = new String[ids.size()];
@@ -679,15 +689,15 @@ public final class MainActivity extends Activity {
             labels[i] = camera.getLensLabel(ids.get(i));
             if (ids.get(i).equals(camera.getCurrentCameraId())) selected = i;
         }
-        new AlertDialog.Builder(this).setTitle("Camera lens")
+        new AlertDialog.Builder(this).setTitle(getString(R.string.camera_lens))
                 .setItems(labels, (dialog, which) -> {
                     String nextId = ids.get(which);
                     if (camera.switchCamera(nextId)) {
                         lens = labels[which];
-                        status.setText("SWITCHING CAMERA");
+                        status.setText(getString(R.string.switching_camera));
                         refresh();
                     } else {
-                        Toast.makeText(this, "Camera switch was rejected; current lens is unchanged.",
+                        Toast.makeText(this, getString(R.string.lens_switch_rejected),
                                 Toast.LENGTH_LONG).show();
                     }
                 }).setNegativeButton("Cancel", null).show();
@@ -696,19 +706,19 @@ public final class MainActivity extends Activity {
     private void chooseFocus() {
         if (!cameraReady()) return;
         if (!camera.supportsManualFocus()) {
-            unsupported("Manual focus");
+            unsupported(getString(R.string.manual_focus));
             return;
         }
         float minimumDistance = camera.minimumFocusDistance();
         List<String> options = new ArrayList<>();
         options.add("AF");
-        options.add("INFINITY");
+        options.add(getString(R.string.infinity));
         if (minimumDistance >= 0.5f) options.add("2m");
         if (minimumDistance >= 1.0f) options.add("1m");
         if (minimumDistance >= 2.0f) options.add("0.5m");
         if (minimumDistance >= 4.0f) options.add("0.25m");
-        options.add("NEAR");
-        pick("Focus distance", options.toArray(new String[0]), value -> {
+        options.add(getString(R.string.near));
+        pick(getString(R.string.focus_distance), options.toArray(new String[0]), value -> {
             focus = value;
             if ("AF".equals(value)) {
                 camera.setManualFocus(false, 0f);
@@ -803,7 +813,7 @@ public final class MainActivity extends Activity {
                     applyExposureControls();
                 }
                 refresh();
-                Toast.makeText(this, "Shutter adjusted to preserve the selected frame rate.",
+                Toast.makeText(this, getString(R.string.shutter_adjusted),
                         Toast.LENGTH_SHORT).show();
             }
         } catch (Exception ignored) { }
@@ -839,7 +849,7 @@ public final class MainActivity extends Activity {
             shutter = "AUTO";
             camera.setManualIso(false, 400);
             camera.setManualExposure(false, 1_000_000_000L / Math.max(1, parseFps()));
-            status.setText("AUTO EXPOSURE");
+            status.setText(getString(R.string.auto_exposure));
             refresh();
             return;
         }
@@ -862,12 +872,12 @@ public final class MainActivity extends Activity {
         Range<Long> exposureLimits = camera.exposureRange();
         if (isoValue < isoLimits.getLower() || isoValue > isoLimits.getUpper()
                 || exposureValue < exposureLimits.getLower() || exposureValue > exposureLimits.getUpper()) {
-            unsupported("Selected exposure");
+            unsupported(getString(R.string.selected_exposure));
             return;
         }
         camera.setManualIso(true, isoValue);
         camera.setManualExposure(true, exposureValue);
-        status.setText("MANUAL EXPOSURE");
+        status.setText(getString(R.string.manual_exposure));
     }
 
     private void applyWhiteBalance() {
@@ -890,7 +900,7 @@ public final class MainActivity extends Activity {
 
     private boolean cameraReady() {
         if (camera == null || selectedSize == null) {
-            Toast.makeText(this, "Camera is still initializing.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.camera_initializing), Toast.LENGTH_SHORT).show();
             return false;
         }
         return true;
@@ -899,20 +909,20 @@ public final class MainActivity extends Activity {
     private void captureFrame() {
         if (!cameraReady()) return;
         if (camera.isRecording()) {
-            Toast.makeText(this, "Stop recording before grabbing a frame.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.stop_before_frame_grab), Toast.LENGTH_SHORT).show();
             return;
         }
-        status.setText("GRABBING FRAME");
+        status.setText(getString(R.string.grabbing_frame));
         camera.captureStill();
     }
 
     private void toggleRecording() {
         if (!cameraReady()) return;
         if (camera.isRecording()) {
-            status.setText("SAVING VIDEO");
+            status.setText(getString(R.string.saving_video));
             camera.stopRecording();
         } else {
-            status.setText(audioEnabled ? "CHECKING MICROPHONE" : "PREPARING RECORDING");
+            status.setText(audioEnabled ? getString(R.string.checking_microphone) : getString(R.string.preparing_recording));
             beginRecording();
         }
     }
@@ -920,7 +930,7 @@ public final class MainActivity extends Activity {
     private void updateRecordButton() {
         TextView button = findViewById(R.id.record_button);
         button.setText(recording ? "STOP" : "REC");
-        button.setContentDescription(recording ? "Stop recording" : "Start recording");
+        button.setContentDescription(recording ? getString(R.string.stop_recording) : getString(R.string.start_recording));
     }
 
     private void pick(String title, String[] choices, java.util.function.Consumer<String> result) {
@@ -929,14 +939,14 @@ public final class MainActivity extends Activity {
     }
 
     private void unsupported(String feature) {
-        status.setText("UNSUPPORTED");
+        status.setText(getString(R.string.unsupported));
         Toast.makeText(this, feature + " is not supported by this camera.",
                 Toast.LENGTH_LONG).show();
     }
 
     private void showMenu() {
-        pick("Cinema Pro", new String[]{"Project settings", "Cinema library",
-                "Frame lines", "Audio recording"}, value -> {
+        pick(getString(R.string.cinema_pro_menu), new String[]{getString(R.string.project_settings), getString(R.string.cinema_library),
+                getString(R.string.frame_lines), getString(R.string.audio_recording)}, value -> {
             if ("Project settings".equals(value)) showProject();
             else if ("Cinema library".equals(value)) showClips();
             else if ("Frame lines".equals(value)) {
@@ -949,34 +959,34 @@ public final class MainActivity extends Activity {
     }
 
     private void showAudioSettings() {
-        String[] choices = new String[]{"Microphone on", "Microphone off"};
+        String[] choices = new String[]{getString(R.string.microphone_on), getString(R.string.microphone_off)};
         int selected = audioEnabled ? 0 : 1;
         new AlertDialog.Builder(this).setTitle("Audio recording")
                 .setSingleChoiceItems(choices, selected, (dialog, which) -> {
                     audioEnabled = which == 0;
                     preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
-                    Toast.makeText(this, audioEnabled ? "Audio recording enabled." :
-                            "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, audioEnabled ? getString(R.string.audio_enabled_message) :
+                            getString(R.string.audio_disabled_message), Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
-                }).setNegativeButton("Close", null).show();
+                }).setNegativeButton(getString(R.string.close), null).show();
     }
 
     private void showProject() {
-        String currentName = preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+        String currentName = preferences.getString(PREF_PROJECT_NAME, getString(R.string.project_default));
         EditText name = new EditText(this);
         name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         name.setText(currentName);
         new AlertDialog.Builder(this).setTitle("Project settings")
                 .setView(name)
-                .setPositiveButton("Save name", (dialog, which) -> {
+                .setPositiveButton(getString(R.string.save_name), (dialog, which) -> {
                     String value = name.getText().toString().trim();
                     if (value.isEmpty()) value = "PROJECT 01";
                     preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
                     ((TextView) findViewById(R.id.project_title)).setText(value);
                 })
-                .setNeutralButton("Resolution", (dialog, which) -> chooseResolution())
-                .setNegativeButton("Frame rate", (dialog, which) -> chooseFrameRate())
+                .setNeutralButton(getString(R.string.resolution), (dialog, which) -> chooseResolution())
+                .setNegativeButton(getString(R.string.frame_rate), (dialog, which) -> chooseFrameRate())
                 .show();
     }
 
@@ -989,23 +999,23 @@ public final class MainActivity extends Activity {
         List<MediaItem> items = queryCinemaMedia();
         if (items.isEmpty()) {
             new AlertDialog.Builder(this)
-                    .setTitle("All files")
-                    .setMessage("No Cinema Pro recordings or frame grabs were found.")
+                    .setTitle(getString(R.string.all_files_title))
+                    .setMessage(getString(R.string.no_media_found))
                     .setPositiveButton("OK", null)
                     .show();
             return;
         }
 
-        SimpleDateFormat dateFormat = new SimpleDateFormat("MMM d · HH:mm", Locale.getDefault());
+        SimpleDateFormat dateFormat = new SimpleDateFormat(getString(R.string.media_date_format), Locale.getDefault());
         String[] labels = new String[items.size()];
         for (int i = 0; i < items.size(); i++) {
             MediaItem item = items.get(i);
-            String kind = item.video ? "VIDEO" : "FRAME";
+            String kind = item.video ? getString(R.string.video_kind) : getString(R.string.frame_kind);
             labels[i] = kind + "   " + item.name + "   ·   " +
                     dateFormat.format(new Date(item.dateAdded * 1000L));
         }
         new AlertDialog.Builder(this)
-                .setTitle("All files · " + items.size())
+                .setTitle(getString(R.string.all_files_count, items.size()))
                 .setItems(labels, (dialog, which) -> openMediaItem(items.get(which)))
                 .setNegativeButton("Close", null)
                 .setNeutralButton("Refresh", (dialog, which) -> showClips())
@@ -1052,12 +1062,13 @@ public final class MainActivity extends Activity {
                 String mime = cursor.getString(mimeColumn);
                 long date = cursor.getLong(dateColumn);
                 Uri itemUri = Uri.withAppendedPath(collection, String.valueOf(id));
-                items.add(new MediaItem(itemUri, name == null ? "Untitled" : name,
-                        mime == null ? (video ? "video/mp4" : "image/jpeg") : mime,
+                items.add(new MediaItem(itemUri, name == null ? getString(R.string.untitled) : name,
+                        mime == null ? (video ? getString(R.string.video_mime)
+                                : getString(R.string.image_mime)) : mime,
                         date, video));
             }
         } catch (Exception e) {
-            Toast.makeText(this, "Could not read Cinema Pro media: " + e.getMessage(),
+            Toast.makeText(this, getString(R.string.could_not_read_media, e.getMessage()),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -1069,7 +1080,7 @@ public final class MainActivity extends Activity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "No app can open this file.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.no_app_to_open_media), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1077,12 +1088,12 @@ public final class MainActivity extends Activity {
         TextView summary = findViewById(R.id.empty_clips);
         if (summary == null) return;
         if (!canReadCinemaMedia()) {
-            summary.setText("STORAGE PERMISSION REQUIRED");
+            summary.setText(getString(R.string.storage_permission_required));
             return;
         }
         List<MediaItem> items = queryCinemaMedia();
-        summary.setText(items.isEmpty() ? "NO CLIPS RECORDED"
-                : items.size() + " FILES  ·  TAP ALL FILES");
+        summary.setText(items.isEmpty() ? getString(R.string.no_clips)
+                : getString(R.string.file_count_label, items.size()));
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -1093,13 +1104,13 @@ public final class MainActivity extends Activity {
                 requestStartupPermissions();
             } else {
                 pendingRecordingStart = false;
-                status.setText("CAMERA PERMISSION REQUIRED");
-                Toast.makeText(this, "Camera permission is required to use Cinema Pro.",
+                status.setText(getString(R.string.camera_permission_required));
+                Toast.makeText(this, getString(R.string.camera_permission_message),
                         Toast.LENGTH_LONG).show();
             }
         } else if (request == REQUEST_STORAGE_PERMISSION) {
             if (!granted) {
-                Toast.makeText(this, "Storage permission is needed to list saved files on Android 8–9.",
+                Toast.makeText(this, getString(R.string.storage_permission_message),
                         Toast.LENGTH_LONG).show();
             }
             refreshClipSummary();
