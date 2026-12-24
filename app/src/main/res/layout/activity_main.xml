@@ -219,6 +219,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
+                android:layout_marginStart="3dp"
                 android:paddingStart="8dp"
                 android:text="NO CLIPS RECORDED"
                 android:textColor="#686D73"
