@@ -1,239 +1,428 @@
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#08090B">
+    android:background="#08090B"
+    android:orientation="horizontal">
 
-    <SurfaceView
-        android:id="@+id/camera_preview"
-        android:layout_width="match_parent"
+    <!-- Main camera area: viewfinder, status strip, and clip browser. -->
+    <LinearLayout
+        android:id="@+id/left_workspace"
+        android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginEnd="236dp"
-        android:layout_marginBottom="76dp" />
+        android:layout_weight="3.35"
+        android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/frame_lines"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginEnd="236dp"
-        android:layout_marginBottom="76dp"
-        android:background="@drawable/frame_border"
-        android:clickable="false"
-        android:focusable="false" />
-
-    <ScrollView
-        android:id="@+id/settings_panel"
-        android:layout_width="224dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="top|end"
-        android:layout_marginBottom="66dp"
-        android:background="#E6101114"
-        android:fillViewport="false"
-        android:overScrollMode="never"
-        android:scrollbars="none">
-
-        <LinearLayout
+        <FrameLayout
+            android:id="@+id/viewfinder_container"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:layout_height="0dp"
+            android:layout_weight="6.25"
+            android:background="#050607"
             android:paddingStart="8dp"
-            android:paddingTop="6dp"
             android:paddingEnd="8dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="30dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            <SurfaceView
+                android:id="@+id/camera_preview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
-            <TextView
-                android:id="@+id/project_title"
-                android:layout_width="0dp"
+            <!-- 3x3 framing guides, drawn over the preview. -->
+            <FrameLayout
+                android:id="@+id/frame_lines"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
+                android:clickable="false"
+                android:focusable="false">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="match_parent"
+                        android:background="#55FFFFFF" />
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="match_parent"
+                        android:background="#55FFFFFF" />
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#55FFFFFF" />
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#55FFFFFF" />
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+            </FrameLayout>
+        </FrameLayout>
+
+        <!-- Camera status and recording metadata. Unknown values stay unavailable. -->
+        <HorizontalScrollView
+            android:id="@+id/metadata_strip"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.95"
+            android:background="#17191C"
+            android:fillViewport="false"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
                 android:gravity="center_vertical"
-                android:text="PROJECT 01"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp"
-                android:letterSpacing="0.08" />
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="12dp">
 
-            <TextView
-                android:id="@+id/menu_button"
-                android:layout_width="32dp"
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="▥▥▥▥▥▥▥"
+                    android:textColor="#BFC1C4"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/timecode_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="14dp"
+                    android:text="00:00:00:00"
+                    android:textColor="#E8E8E8"
+                    android:textSize="15sp"
+                    android:fontFamily="monospace" />
+
+                <TextView
+                    android:id="@+id/status_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="14dp"
+                    android:text="CAMERA STARTING"
+                    android:textColor="#BFC1C4"
+                    android:textSize="9sp"
+                    android:letterSpacing="0.04" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="14dp"
+                    android:text="HDR —"
+                    android:textColor="#BFC1C4"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="14dp"
+                    android:text="CODEC —"
+                    android:textColor="#BFC1C4"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="14dp"
+                    android:text="BAT —"
+                    android:textColor="#BFC1C4"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="14dp"
+                    android:text="MEM —"
+                    android:textColor="#BFC1C4"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="FRAME LINES 3×3"
+                    android:textColor="#BFC1C4"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- The clip strip stays empty until real captured clips exist. -->
+        <LinearLayout
+            android:id="@+id/clip_tray"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1.05"
+            android:background="#0D0F11"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp">
+
+            <LinearLayout
+                android:id="@+id/clips_button"
+                android:layout_width="78dp"
                 android:layout_height="match_parent"
-                android:contentDescription="Camera menu"
                 android:gravity="center"
-                android:text="☰"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp" />
-        </LinearLayout>
+                android:orientation="vertical"
+                android:background="#050607">
 
-        <TextView
-            android:id="@+id/project_format"
-            android:layout_width="match_parent"
-            android:layout_height="30dp"
-            android:gravity="center_vertical"
-            android:paddingStart="6dp"
-            android:text="4K  ·  24 FPS  ·  16:9"
-            android:textColor="#F39234"
-            android:textSize="11sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="▣"
+                    android:textColor="#E8B64C"
+                    android:textSize="18sp" />
 
-        <include
-            android:id="@+id/fps_control"
-            layout="@layout/control_item"
-            android:layout_width="match_parent"
-            android:layout_height="44dp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ALL FILES"
+                    android:textColor="#E8B64C"
+                    android:textSize="9sp"
+                    android:letterSpacing="0.04" />
+            </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="5dp"
-            android:background="#44464A" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="20dp"
-            android:gravity="center_vertical"
-            android:text="CLIP SETTINGS"
-            android:textColor="#AEB1B5"
-            android:textSize="8sp"
-            android:letterSpacing="0.12" />
-
-        <include
-            android:id="@+id/look_control"
-            layout="@layout/control_item"
-            android:layout_width="match_parent"
-            android:layout_height="44dp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <include
-                android:id="@+id/lens_control"
-                layout="@layout/control_item"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1" />
-
-            <include
-                android:id="@+id/iso_control"
-                layout="@layout/control_item"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <include
-                android:id="@+id/wb_control"
-                layout="@layout/control_item"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1" />
-
-            <include
-                android:id="@+id/shutter_control"
-                layout="@layout/control_item"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1" />
-        </LinearLayout>
-
-        <include
-            android:id="@+id/focus_control"
-            layout="@layout/control_item"
-            android:layout_width="match_parent"
-            android:layout_height="48dp" />
-        </LinearLayout>
-    </ScrollView>
-
-    <LinearLayout
-        android:id="@+id/bottom_panel"
-        android:layout_width="match_parent"
-        android:layout_height="66dp"
-        android:layout_gravity="bottom"
-        android:background="#F208090B"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp">
-
-        <LinearLayout
-            android:id="@+id/clips_button"
-            android:layout_width="56dp"
-            android:layout_height="match_parent"
-            android:contentDescription="Clips"
-            android:gravity="center"
-            android:orientation="vertical">
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:background="#33363A" />
 
             <TextView
+                android:id="@+id/empty_clips"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="▣"
-                android:textColor="#E8E8E8"
-                android:textSize="20sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="CLIPS"
-                android:textColor="#B8B8B8"
-                android:textSize="8sp"
-                android:letterSpacing="0.08" />
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:text="NO CLIPS RECORDED"
+                android:textColor="#686D73"
+                android:textSize="10sp"
+                android:letterSpacing="0.05" />
         </LinearLayout>
-
-        <View
-            android:layout_width="1dp"
-            android:layout_height="36dp"
-            android:background="#44464A" />
-
-        <TextView
-            android:id="@+id/status_text"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:paddingStart="12dp"
-            android:text="CAMERA STARTING"
-            android:textColor="#BFC1C4"
-            android:textSize="9sp"
-            android:letterSpacing="0.06" />
-
-        <TextView
-            android:id="@+id/grab_button"
-            android:layout_width="58dp"
-            android:layout_height="36dp"
-            android:layout_marginEnd="7dp"
-            android:background="@drawable/grab_button_bg"
-            android:contentDescription="Capture frame"
-            android:gravity="center"
-            android:text="GRAB"
-            android:textColor="#FFFFFF"
-            android:textSize="10sp"
-            android:letterSpacing="0.06" />
-
-        <TextView
-            android:id="@+id/record_button"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_marginEnd="2dp"
-            android:background="@drawable/record_button_bg"
-            android:contentDescription="Start recording"
-            android:gravity="center"
-            android:text="REC"
-            android:textColor="#F05B50"
-            android:textSize="10sp"
-            android:letterSpacing="0.04" />
     </LinearLayout>
-</FrameLayout>
+
+    <!-- Project and clip parameters occupy the right-hand column. -->
+    <LinearLayout
+        android:id="@+id/right_workspace"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="#101114"
+        android:orientation="vertical">
+
+        <ScrollView
+            android:id="@+id/settings_panel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="3.15"
+            android:fillViewport="false"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="6dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="4dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/project_title"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:text="PROJECT 01"
+                        android:textColor="#F2F2F2"
+                        android:textSize="12sp"
+                        android:letterSpacing="0.05" />
+
+                    <TextView
+                        android:id="@+id/menu_button"
+                        android:layout_width="32dp"
+                        android:layout_height="match_parent"
+                        android:contentDescription="Project menu"
+                        android:gravity="center"
+                        android:text="+"
+                        android:textColor="#E8B64C"
+                        android:textSize="25sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:orientation="horizontal">
+
+                    <include
+                        android:id="@+id/resolution_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+
+                    <include
+                        android:id="@+id/fps_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <include
+                    android:id="@+id/look_control"
+                    layout="@layout/control_item"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="28dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:text="CLIP"
+                        android:textColor="#BFC1C4"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/clip_number"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:text="001"
+                        android:textColor="#E8E8E8"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:orientation="horizontal">
+
+                    <include
+                        android:id="@+id/lens_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+
+                    <include
+                        android:id="@+id/iso_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:orientation="horizontal">
+
+                    <include
+                        android:id="@+id/wb_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+
+                    <include
+                        android:id="@+id/shutter_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <include
+                    android:id="@+id/focus_control"
+                    layout="@layout/control_item"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:id="@+id/capture_actions"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="#17191C"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/grab_button"
+                android:layout_width="70dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/grab_button_bg"
+                android:contentDescription="Capture frame"
+                android:gravity="center"
+                android:text="GRAB"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:letterSpacing="0.04" />
+
+            <TextView
+                android:id="@+id/record_button"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:background="@drawable/record_button_bg"
+                android:contentDescription="Start recording"
+                android:gravity="center"
+                android:text="REC"
+                android:textColor="#F05B50"
+                android:textSize="11sp"
+                android:letterSpacing="0.04" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
