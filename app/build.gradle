@@ -1,7 +1,6 @@
 plugins { id 'com.android.application' }
 
 def appVersionCode = providers.gradleProperty('versionCode')
-    .orElse(providers.environmentVariable('GITHUB_RUN_ID'))
     .orElse(providers.environmentVariable('GITHUB_RUN_NUMBER'))
     .getOrElse('1')
     .toInteger()
