@@ -28,6 +28,7 @@ import android.provider.MediaStore;
 import android.util.Range;
 import android.util.Size;
 import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.WindowManager;
 
 import java.io.File;
@@ -65,7 +66,9 @@ public final class CameraController {
     private List<MediaCodecInfo.VideoCapabilities> avcEncoderCapabilities = Collections.emptyList();
     private String cameraId;
     private Surface previewSurface;
+    private SurfaceHolder previewHolder;
     private Listener listener;
+    private boolean closing;
     private ImageReader imageReader;
     private HandlerThread imageThread;
     private Handler imageHandler;
@@ -81,6 +84,10 @@ public final class CameraController {
     private boolean manualIso;
     private boolean manualExposure;
     private int whiteBalanceMode = CaptureRequest.CONTROL_AWB_MODE_AUTO;
+    private long maxFrameDurationNs;
+    private boolean manualFocus;
+    private float focusDistance;
+    private int colorEffectMode = CaptureRequest.CONTROL_EFFECT_MODE_OFF;
 
     private MediaRecorder recorder;
     private ParcelFileDescriptor outputDescriptor;
@@ -94,9 +101,11 @@ public final class CameraController {
         manager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
     }
 
-    public void open(Surface surface, Listener callback) {
-        previewSurface = surface;
+    public void open(SurfaceHolder holder, Listener callback) {
+        previewHolder = holder;
+        previewSurface = holder == null ? null : holder.getSurface();
         listener = callback;
+        closing = false;
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             callback.onError("Camera permission is missing");
             return;
@@ -105,12 +114,15 @@ public final class CameraController {
             cameraId = findBackCamera();
             characteristics = manager.getCameraCharacteristics(cameraId);
             streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            Long maxDuration = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
+            maxFrameDurationNs = maxDuration == null ? 0L : maxDuration;
             avcEncoderCapabilities = discoverAvcEncoderCapabilities();
             imageThread = new HandlerThread("CinemaProImageCapture");
             imageThread.start();
             imageHandler = new Handler(imageThread.getLooper());
-            createImageReader();
             selectedSize = getDefaultVideoSize();
+            configurePreviewBufferSize(selectedSize);
+            createImageReader(selectedSize);
             if (selectedSize != null) {
                 selectedFps = getMaxFrameRate(selectedSize);
                 selectedFpsRange = findFrameRateRange(selectedSize, selectedFps);
@@ -304,12 +316,24 @@ public final class CameraController {
     }
 
     public boolean setVideoMode(Size size, int fps) {
-        if (size == null || !getSupportedVideoSizes().contains(size)) return false;
+        if (size == null || !getSupportedVideoSizes().contains(size)
+                || !getSupportedFrameRates(size).contains(fps)) return false;
         Range<Integer> range = findFrameRateRange(size, fps);
         if (range == null) return false;
+        boolean sizeChanged = selectedSize == null || !selectedSize.equals(size);
         selectedSize = size;
         selectedFps = fps;
         selectedFpsRange = range;
+        if (sizeChanged) {
+            configurePreviewBufferSize(size);
+            recreateImageReader(size);
+            if (device != null && session != null && !isRecording()) {
+                session.close();
+                session = null;
+                request = null;
+                startPreview();
+            }
+        }
         applyCurrentRequest();
         return true;
     }
@@ -333,6 +357,31 @@ public final class CameraController {
     public int[] supportedAwbModes() {
         int[] modes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
         return modes == null ? new int[0] : modes;
+    }
+    public int[] supportedEffectModes() {
+        int[] modes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS);
+        return modes == null ? new int[]{CaptureRequest.CONTROL_EFFECT_MODE_OFF} : modes;
+    }
+    public boolean supportsManualFocus() {
+        if (characteristics == null) return false;
+        Float distance = characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+        int[] modes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+        return distance != null && distance > 0f && modes != null;
+    }
+    public float minimumFocusDistance() {
+        Float distance = characteristics == null ? null
+                : characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+        return distance == null ? 0f : distance;
+    }
+
+    public void setManualFocus(boolean enabled, float distanceDiopters) {
+        manualFocus = enabled;
+        focusDistance = Math.max(0f, Math.min(minimumFocusDistance(), distanceDiopters));
+        applyCurrentRequest();
+    }
+    public void setColorEffectMode(int mode) {
+        colorEffectMode = mode;
+        applyCurrentRequest();
     }
 
     public void setManualIso(boolean enabled, int value) {
@@ -401,7 +450,18 @@ public final class CameraController {
         }
         if (manual && supportsManualExposure()) {
             Range<Long> range = exposureRange();
-            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, clamp(exposureNs, range));
+            long selectedExposure = clamp(exposureNs, range);
+            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, selectedExposure);
+            long frameDuration = Math.max(1_000_000_000L / Math.max(1, selectedFps), selectedExposure);
+            if (maxFrameDurationNs > 0L) {
+                frameDuration = Math.min(frameDuration, maxFrameDurationNs);
+            }
+            builder.set(CaptureRequest.SENSOR_FRAME_DURATION, frameDuration);
+        }
+        builder.set(CaptureRequest.CONTROL_EFFECT_MODE, colorEffectMode);
+        if (manualFocus && supportsManualFocus()) {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDistance);
         }
         if (selectedFpsRange != null) {
             builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selectedFpsRange);
@@ -425,12 +485,14 @@ public final class CameraController {
         }
     }
 
-    private void createImageReader() {
+    private void createImageReader(Size reference) {
         if (streamMap == null) return;
         Size[] jpegSizes = streamMap.getOutputSizes(ImageFormat.JPEG);
         if (jpegSizes == null || jpegSizes.length == 0) return;
-
-        Size reference = getDefaultVideoSize();
+        if (imageReader != null) {
+            imageReader.close();
+            imageReader = null;
+        }
         Size chosen = jpegSizes[0];
         if (reference != null) {
             double targetRatio = (double) reference.getWidth() / reference.getHeight();
@@ -454,6 +516,37 @@ public final class CameraController {
         imageReader = ImageReader.newInstance(chosen.getWidth(), chosen.getHeight(),
                 ImageFormat.JPEG, 2);
         imageReader.setOnImageAvailableListener(this::onImageAvailable, imageHandler);
+    }
+
+    private void recreateImageReader(Size size) {
+        createImageReader(size);
+    }
+
+    private void configurePreviewBufferSize(Size videoSize) {
+        if (previewHolder == null || streamMap == null || videoSize == null) return;
+        Size[] previewSizes = streamMap.getOutputSizes(SurfaceHolder.class);
+        if (previewSizes == null || previewSizes.length == 0) return;
+        double targetRatio = (double) videoSize.getWidth() / videoSize.getHeight();
+        Size best = null;
+        double bestRatioDelta = Double.MAX_VALUE;
+        long bestArea = -1L;
+        for (Size candidate : previewSizes) {
+            double ratio = (double) candidate.getWidth() / candidate.getHeight();
+            double delta = Math.abs(ratio - targetRatio);
+            long area = (long) candidate.getWidth() * candidate.getHeight();
+            if (delta < bestRatioDelta - 0.0001
+                    || (Math.abs(delta - bestRatioDelta) <= 0.0001 && area > bestArea)) {
+                best = candidate;
+                bestRatioDelta = delta;
+                bestArea = area;
+            }
+        }
+        if (best != null) {
+            android.graphics.Rect frame = previewHolder.getSurfaceFrame();
+            if (frame.width() != best.getWidth() || frame.height() != best.getHeight()) {
+                previewHolder.setFixedSize(best.getWidth(), best.getHeight());
+            }
+        }
     }
 
     public void captureStill() {
@@ -594,7 +687,7 @@ public final class CameraController {
         if (listener != null) listener.onImageCaptureError(message);
     }
 
-    public void startRecording() {
+    public void startRecording(boolean withAudio) {
         if (device == null || recording || recordingStarting || selectedSize == null || selectedFpsRange == null) {
             notifyError("Camera is not ready for recording");
             return;
@@ -610,8 +703,6 @@ public final class CameraController {
             createOutputTarget();
             recorder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     ? new MediaRecorder(context) : new MediaRecorder();
-            boolean withAudio = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-
             if (withAudio) recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
             recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
@@ -683,8 +774,13 @@ public final class CameraController {
     }
 
     public void stopRecording() {
+        stopRecordingInternal(true);
+    }
+
+    private void stopRecordingInternal(boolean restartPreview) {
         if (!recording && !recordingStarting) return;
         boolean saved = false;
+        String failure = null;
         try {
             if (session != null) {
                 try { session.stopRepeating(); } catch (Exception ignored) { }
@@ -694,8 +790,9 @@ public final class CameraController {
                 saved = true;
             }
         } catch (Exception e) {
-            notifyError("Recording could not be finalized: " + e.getMessage());
+            failure = "Recording could not be finalized: " + e.getMessage();
         }
+        String location = saved ? outputLocation() : null;
         releaseRecorder();
         publishOutput(saved);
         recording = false;
@@ -705,24 +802,41 @@ public final class CameraController {
             session = null;
         }
         request = null;
-        if (listener != null) listener.onRecordingStopped(saved ? outputLocation() : null);
         clearOutputReferences();
-        startPreview();
+        if (failure != null) notifyError(failure);
+        if (listener != null) listener.onRecordingStopped(location);
+        if (restartPreview && !closing && device != null
+                && previewSurface != null && previewSurface.isValid()) {
+            startPreview();
+        }
     }
 
     private void failRecording(String message) {
+        boolean saved = false;
+        if (recording && recorder != null) {
+            try {
+                recorder.stop();
+                saved = true;
+            } catch (Exception ignored) {
+                // A failed muxer cannot be recovered as a valid MP4.
+            }
+        }
+        String location = saved ? outputLocation() : null;
         releaseRecorder();
-        publishOutput(false);
+        publishOutput(saved);
         recording = false;
         recordingStarting = false;
-        clearOutputReferences();
-        if (listener != null) listener.onError(message);
         if (session != null) {
             session.close();
             session = null;
         }
         request = null;
-        startPreview();
+        clearOutputReferences();
+        if (listener != null) listener.onError(message);
+        if (listener != null) listener.onRecordingStopped(location);
+        if (!closing && device != null && previewSurface != null && previewSurface.isValid()) {
+            startPreview();
+        }
     }
 
     private void createOutputTarget() throws IOException {
@@ -802,7 +916,8 @@ public final class CameraController {
     }
 
     public void close() {
-        if (recording || recordingStarting) stopRecording();
+        closing = true;
+        if (recording || recordingStarting) stopRecordingInternal(false);
         if (session != null) {
             session.close();
             session = null;
