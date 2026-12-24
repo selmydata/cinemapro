@@ -1,13 +1,13 @@
 🎬 Cinema Pro
 ---
-<div align="center">
+
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 [![Camera2](https://img.shields.io/badge/API-Camera2-222222?style=for-the-badge&logo=android)](https://developer.android.com/media/camera/camera2)
 [![Build](https://img.shields.io/github/actions/workflow/status/selmydata/cinemapro/android-ci.yml?style=for-the-badge&logo=githubactions&label=Build)](https://github.com/selmydata/cinemapro/actions)
 [![Release](https://img.shields.io/badge/Release-Alpha-orange?style=for-the-badge)](https://github.com/selmydata/cinemapro/releases)
 
 [DOWNLOAD APK](https://github.com/selmydata/cinemapro/releases) · [REPORT A BUG](https://github.com/selmydata/cinemapro/issues) · [SOURCE CODE](https://github.com/selmydata/cinemapro)
-</div>
+
 Professional Camera App for Android.
 
 
@@ -23,20 +23,18 @@ Some phones may not support some features on this app or the app entirely
 ---
 Download
 
-<div align="center">Get Cinema Pro
+Get Cinema Pro
 
 Download the latest available build from GitHub Releases.
 
 [![Download](https://img.shields.io/badge/GET_CINEMA_PRO-Download_APK-0A84FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/selmydata/cinemapro/releases)
 
-</div>1. Open the Releases page.
+1. Open the Releases page.
 2. Download the APK asset.
 3. Install it on your Android device.
 4. Grant camera and microphone permissions when requested.
 
 `Cinema Pro is currently in alpha. Expect bugs, device-specific limitations, and ongoing changes.`
-
-</details>
 
 This is an independent community project and is not affiliated with, endorsed by, or sponsored by Sony.
 
@@ -50,6 +48,4 @@ When reporting a camera issue, include your device model, Android version, selec
 
 ---
 
-<div align="center">Cinema Pro for Android
-
-</div>
+Cinema Pro for Android
