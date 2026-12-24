@@ -46,6 +46,8 @@ public final class MainActivity extends Activity {
     private static final String PREF_FPS = "video_fps";
     private static final String PREF_PROJECT_NAME = "project_name";
     private static final String PREF_AUDIO_ENABLED = "audio_enabled";
+    private static final String PREF_CAMERA_ID = "camera_id";
+    private static final String PREF_FOCUS = "focus_mode";
 
     private CameraController camera;
     private SurfaceView preview;
@@ -126,7 +128,11 @@ public final class MainActivity extends Activity {
                 previewSurfaceReady = true;
                 openIfReady();
             }
-            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { }
+            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                if (camera != null) {
+                    camera.onPreviewSurfaceChanged(width, height);
+                }
+            }
             @Override public void surfaceDestroyed(SurfaceHolder holder) {
                 previewSurfaceReady = false;
                 if (camera != null) {
@@ -285,7 +291,8 @@ public final class MainActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
 
         camera = new CameraController(this);
-        camera.open(preview.getHolder(), new CameraController.Listener() {
+        String savedCameraId = preferences.getString(PREF_CAMERA_ID, null);
+        camera.open(preview.getHolder(), savedCameraId, new CameraController.Listener() {
             @Override public void onReady() {
                 runOnUiThread(() -> {
                     status.setText("CAMERA READY");
@@ -298,12 +305,15 @@ public final class MainActivity extends Activity {
                         resolution = CameraController.formatResolutionLabel(selectedSize);
                         fps = String.valueOf(camera.getSelectedFrameRate());
                         lens = camera.getCurrentLensLabel();
+                        preferences.edit().putString(PREF_CAMERA_ID,
+                                camera.getCurrentCameraId()).apply();
                         refresh();
                     }
                     adjustPreviewBounds();
                     applyExposureControls();
                     applyWhiteBalance();
                     applyLook();
+                    applyFocusControl();
                     updateReadouts();
                     if (pendingRecordingStart && camera.isCaptureSessionReady()) {
                         boolean withAudio = pendingRecordingWithAudio;
@@ -317,6 +327,12 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     recording = false;
                     updateRecordButton();
+                    if (camera != null && camera.getCurrentCameraId() != null) {
+                        lens = camera.getCurrentLensLabel();
+                        preferences.edit().putString(PREF_CAMERA_ID,
+                                camera.getCurrentCameraId()).apply();
+                        refresh();
+                    }
                     status.setText("CAMERA ERROR");
                     uiHandler.removeCallbacks(timecodeTicker);
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
@@ -663,15 +679,18 @@ public final class MainActivity extends Activity {
             labels[i] = camera.getLensLabel(ids.get(i));
             if (ids.get(i).equals(camera.getCurrentCameraId())) selected = i;
         }
-        pick("Camera lens", labels, value -> {
-            int index = -1;
-            for (int i = 0; i < labels.length; i++) if (labels[i].equals(value)) index = i;
-            if (index >= 0 && camera.switchCamera(ids.get(index))) {
-                lens = labels[index];
-                status.setText("SWITCHING CAMERA");
-                refresh();
-            }
-        });
+        new AlertDialog.Builder(this).setTitle("Camera lens")
+                .setItems(labels, (dialog, which) -> {
+                    String nextId = ids.get(which);
+                    if (camera.switchCamera(nextId)) {
+                        lens = labels[which];
+                        status.setText("SWITCHING CAMERA");
+                        refresh();
+                    } else {
+                        Toast.makeText(this, "Camera switch was rejected; current lens is unchanged.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void chooseFocus() {
@@ -701,8 +720,48 @@ public final class MainActivity extends Activity {
                 float meters = Float.parseFloat(value.substring(0, value.length() - 1));
                 camera.setManualFocus(true, 1f / meters);
             }
+            preferences.edit().putString(PREF_FOCUS, focus).apply();
             refresh();
         });
+    }
+
+    private void applyFocusControl() {
+        if (camera == null) return;
+        String saved = preferences.getString(PREF_FOCUS, "AF");
+        if ("AF".equals(saved) || !camera.supportsManualFocus()) {
+            focus = "AF";
+            camera.setManualFocus(false, 0f);
+            preferences.edit().putString(PREF_FOCUS, "AF").apply();
+            refresh();
+            return;
+        }
+
+        float minimumDistance = camera.minimumFocusDistance();
+        float requestedDiopters;
+        if ("INFINITY".equals(saved)) {
+            requestedDiopters = 0f;
+        } else if ("NEAR".equals(saved)) {
+            requestedDiopters = minimumDistance;
+        } else {
+            try {
+                float meters = Float.parseFloat(saved.substring(0, saved.length() - 1));
+                requestedDiopters = 1f / meters;
+            } catch (Exception ignored) {
+                requestedDiopters = 0f;
+                saved = "AF";
+            }
+        }
+
+        // Keep the displayed selection honest when the newly selected lens has
+        // a shorter manual-focus range than the previously selected lens.
+        if (requestedDiopters > minimumDistance && !"NEAR".equals(saved)) {
+            saved = "NEAR";
+            requestedDiopters = minimumDistance;
+        }
+        focus = saved;
+        camera.setManualFocus(!"AF".equals(focus), requestedDiopters);
+        preferences.edit().putString(PREF_FOCUS, focus).apply();
+        refresh();
     }
 
     private void chooseWhiteBalance() {
