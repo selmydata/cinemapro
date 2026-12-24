@@ -1,6 +1,9 @@
 plugins { id 'com.android.application' }
 
-def appVersionCode = providers.gradleProperty('versionCode').getOrElse('1').toInteger()
+def appVersionCode = providers.gradleProperty('versionCode')
+    .orElse(providers.environmentVariable('GITHUB_RUN_NUMBER'))
+    .getOrElse('1')
+    .toInteger()
 
 android {
     namespace 'com.cinemapro.camera'
