@@ -919,6 +919,7 @@ public final class CameraController {
     }
 
     private void failRecording(String message) {
+        if (!recording && !recordingStarting) return;
         boolean saved = false;
         if (recording && recorder != null) {
             try {
