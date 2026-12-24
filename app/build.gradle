@@ -1,9 +1,14 @@
 plugins { id 'com.android.application' }
 
 def appVersionCode = providers.gradleProperty('versionCode')
+    .orElse(providers.environmentVariable('GITHUB_RUN_ID'))
     .orElse(providers.environmentVariable('GITHUB_RUN_NUMBER'))
     .getOrElse('1')
     .toInteger()
+
+def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def keystoreFile = keystorePath ? file(keystorePath) : null
+def hasReleaseKeystore = keystoreFile != null && keystoreFile.isFile()
 
 android {
     namespace 'com.cinemapro.camera'
@@ -19,9 +24,8 @@ android {
 
     signingConfigs {
         release {
-            def storePath = System.getenv('ANDROID_KEYSTORE_PATH')
-            if (storePath) {
-                storeFile file(storePath)
+            if (hasReleaseKeystore) {
+                storeFile keystoreFile
                 storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
                 keyAlias System.getenv('ANDROID_KEY_ALIAS')
                 keyPassword System.getenv('ANDROID_KEY_PASSWORD')
@@ -30,6 +34,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Main-branch CI uses the release key so debug builds can update
+            // installed release APKs. Pull-request builds keep the default
+            // Android debug key because repository secrets are not exposed.
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
+
         release {
             signingConfig signingConfigs.release
             minifyEnabled false
