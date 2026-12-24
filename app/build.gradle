@@ -8,7 +8,7 @@ android {
         applicationId 'com.cinemasel.pro'
         minSdk 26
         targetSdk 33
-        versionCode 1
+        versionCode (project.findProperty("versionCode") ?: "1").toString().toInteger()
         versionName '0.1.0-alpha'
     }
 
