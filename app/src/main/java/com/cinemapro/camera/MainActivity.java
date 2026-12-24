@@ -10,7 +10,7 @@ import android.os.Bundle;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.SurfaceView;
+import android.view.SurfaceView;
 import android.widget.TextView;
 import android.widget.Toast;
 
