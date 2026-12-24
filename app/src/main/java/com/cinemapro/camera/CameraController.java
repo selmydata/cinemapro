@@ -321,7 +321,7 @@ public final class CameraController {
     }
 
     private void applyCurrentRequest() {
-        if (session == null || request == null || recording) return;
+        if (session == null || request == null) return;
         try {
             applySettings(request);
             session.setRepeatingRequest(request.build(), null, null);
@@ -383,6 +383,7 @@ public final class CameraController {
                         CaptureRequest.Builder recordRequest = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
                         recordRequest.addTarget(previewSurface);
                         recordRequest.addTarget(recorderSurface);
+                        request = recordRequest;
                         applySettings(recordRequest);
                         session.setRepeatingRequest(recordRequest.build(), null, null);
                         recorder.start();
