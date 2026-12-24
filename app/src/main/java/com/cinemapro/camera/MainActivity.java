@@ -383,7 +383,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onImageCaptured(String savedLocation) {
                 runOnUiThread(() -> {
-                    status.setText("CAMERA READY");
+                    status.setText(getString(R.string.camera_ready));
                     refreshClipSummary();
                     String destination = savedLocation.startsWith("content://")
                             ? getString(R.string.public_pictures_folder)
@@ -395,7 +395,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onImageCaptureError(String message) {
                 runOnUiThread(() -> {
-                    status.setText("CAMERA READY");
+                    status.setText(getString(R.string.camera_ready));
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
                 });
             }
@@ -406,7 +406,7 @@ public final class MainActivity extends Activity {
         List<Size> sizes = camera.getSupportedVideoSizes();
         if (sizes.isEmpty()) {
             resolution = getString(R.string.not_available);
-            fps = "N/A";
+            fps = getString(R.string.not_available);
             status.setText(getString(R.string.no_video_output));
             refresh();
             Toast.makeText(this, getString(R.string.no_camera_video_sizes),
@@ -513,7 +513,7 @@ public final class MainActivity extends Activity {
                     }
                     dialog.dismiss();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getString(R.string.cancel), null)
                 .show();
     }
 
@@ -574,15 +574,15 @@ public final class MainActivity extends Activity {
         options.add(getString(R.string.auto));
         for (Integer value : values) options.add(String.valueOf(value));
         pick("ISO", options.toArray(new String[0]), value -> {
-            if ("AUTO".equals(value)) {
-                iso = "AUTO";
-                shutter = "AUTO";
+            if (getString(R.string.auto).equals(value)) {
+                iso = getString(R.string.auto);
+                shutter = getString(R.string.auto);
             } else {
                 iso = value;
-                if ("AUTO".equals(shutter)) shutter = defaultManualShutter();
+                if (getString(R.string.auto).equals(shutter)) shutter = defaultManualShutter();
                 if (shutter == null) {
-                    iso = "AUTO";
-                    shutter = "AUTO";
+                    iso = getString(R.string.auto);
+                    shutter = getString(R.string.auto);
                     Toast.makeText(this, getString(R.string.no_manual_shutter_for_fps),
                             Toast.LENGTH_LONG).show();
                 }
@@ -602,7 +602,7 @@ public final class MainActivity extends Activity {
                 160, 200, 240, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
                 2000, 2500, 3200, 4000, 5000, 6400, 8000};
         List<String> options = new ArrayList<>();
-        options.add("AUTO");
+        options.add(getString(R.string.auto));
         for (int denominator : denominators) {
             long exposureNs = 1_000_000_000L / denominator;
             long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
@@ -612,15 +612,15 @@ public final class MainActivity extends Activity {
             }
         }
         pick("Shutter speed", options.toArray(new String[0]), value -> {
-            if ("AUTO".equals(value)) {
-                iso = "AUTO";
-                shutter = "AUTO";
+            if (getString(R.string.auto).equals(value)) {
+                iso = getString(R.string.auto);
+                shutter = getString(R.string.auto);
             } else {
                 shutter = value;
-                if ("AUTO".equals(iso)) iso = defaultManualIso();
+                if (getString(R.string.auto).equals(iso)) iso = defaultManualIso();
                 if (iso == null) {
-                    iso = "AUTO";
-                    shutter = "AUTO";
+                    iso = getString(R.string.auto);
+                    shutter = getString(R.string.auto);
                     Toast.makeText(this, getString(R.string.manual_iso_unavailable),
                             Toast.LENGTH_LONG).show();
                 }
@@ -662,12 +662,12 @@ public final class MainActivity extends Activity {
             case "NEGATIVE": mode = CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE; break;
             case "SOLARIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE; break;
             case "POSTERIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE; break;
-            default: mode = CaptureRequest.CONTROL_EFFECT_MODE_OFF; look = "STANDARD";
+            default: mode = CaptureRequest.CONTROL_EFFECT_MODE_OFF; look = getString(R.string.standard);
         }
         if (contains(camera.supportedEffectModes(), mode)) {
             camera.setColorEffectMode(mode);
         } else {
-            look = "STANDARD";
+            look = getString(R.string.standard);
             camera.setColorEffectMode(CaptureRequest.CONTROL_EFFECT_MODE_OFF);
         }
     }
@@ -700,7 +700,7 @@ public final class MainActivity extends Activity {
                         Toast.makeText(this, getString(R.string.lens_switch_rejected),
                                 Toast.LENGTH_LONG).show();
                     }
-                }).setNegativeButton("Cancel", null).show();
+                }).setNegativeButton(getString(R.string.cancel), null).show();
     }
 
     private void chooseFocus() {
@@ -720,7 +720,7 @@ public final class MainActivity extends Activity {
         options.add(getString(R.string.near));
         pick(getString(R.string.focus_distance), options.toArray(new String[0]), value -> {
             focus = value;
-            if ("AF".equals(value)) {
+            if (getString(R.string.focus_af).equals(value)) {
                 camera.setManualFocus(false, 0f);
             } else if (getString(R.string.infinity).equals(value)) {
                 camera.setManualFocus(true, 0f);
@@ -737,20 +737,20 @@ public final class MainActivity extends Activity {
 
     private void applyFocusControl() {
         if (camera == null) return;
-        String saved = preferences.getString(PREF_FOCUS, "AF");
-        if ("AF".equals(saved) || !camera.supportsManualFocus()) {
-            focus = "AF";
+        String saved = preferences.getString(PREF_FOCUS, getString(R.string.focus_af));
+        if (getString(R.string.focus_af).equals(saved) || !camera.supportsManualFocus()) {
+            focus = getString(R.string.focus_af);
             camera.setManualFocus(false, 0f);
-            preferences.edit().putString(PREF_FOCUS, "AF").apply();
+            preferences.edit().putString(PREF_FOCUS, getString(R.string.focus_af)).apply();
             refresh();
             return;
         }
 
         float minimumDistance = camera.minimumFocusDistance();
         float requestedDiopters;
-        if ("INFINITY".equals(saved)) {
+        if (getString(R.string.infinity).equals(saved)) {
             requestedDiopters = 0f;
-        } else if ("NEAR".equals(saved)) {
+        } else if (getString(R.string.near).equals(saved)) {
             requestedDiopters = minimumDistance;
         } else {
             try {
@@ -758,18 +758,18 @@ public final class MainActivity extends Activity {
                 requestedDiopters = 1f / meters;
             } catch (Exception ignored) {
                 requestedDiopters = 0f;
-                saved = "AF";
+                saved = getString(R.string.focus_af);
             }
         }
 
         // Keep the displayed selection honest when the newly selected lens has
         // a shorter manual-focus range than the previously selected lens.
-        if (requestedDiopters > minimumDistance && !"NEAR".equals(saved)) {
-            saved = "NEAR";
+        if (requestedDiopters > minimumDistance && !getString(R.string.near).equals(saved)) {
+            saved = getString(R.string.near);
             requestedDiopters = minimumDistance;
         }
         focus = saved;
-        camera.setManualFocus(!"AF".equals(focus), requestedDiopters);
+        camera.setManualFocus(!getString(R.string.focus_af).equals(focus), requestedDiopters);
         preferences.edit().putString(PREF_FOCUS, focus).apply();
         refresh();
     }
@@ -778,7 +778,7 @@ public final class MainActivity extends Activity {
         if (!cameraReady()) return;
         int[] modes = camera.supportedAwbModes();
         List<String> choices = new ArrayList<>();
-        choices.add("AUTO");
+        choices.add(getString(R.string.auto));
         if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) choices.add(getString(R.string.white_balance_daylight));
         if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) choices.add(getString(R.string.white_balance_cloudy));
         if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) choices.add(getString(R.string.white_balance_tungsten));
@@ -796,7 +796,7 @@ public final class MainActivity extends Activity {
     }
 
     private void adaptManualShutterForFrameRate() {
-        if (camera == null || "AUTO".equals(shutter)) return;
+        if (camera == null || getString(R.string.auto).equals(shutter)) return;
         try {
             int denominator = Integer.parseInt(shutter.substring(shutter.indexOf('/') + 1));
             long exposureNs = 1_000_000_000L / denominator;
@@ -804,8 +804,8 @@ public final class MainActivity extends Activity {
             if (exposureNs > framePeriodNs) {
                 String safeShutter = defaultManualShutter();
                 if (safeShutter == null) {
-                    iso = "AUTO";
-                    shutter = "AUTO";
+                    iso = getString(R.string.auto);
+                    shutter = getString(R.string.auto);
                     camera.setManualIso(false, 400);
                     camera.setManualExposure(false, framePeriodNs);
                 } else {
@@ -839,14 +839,14 @@ public final class MainActivity extends Activity {
 
     private void applyExposureControls() {
         if (camera == null) return;
-        boolean autoIso = "AUTO".equals(iso);
-        boolean autoShutter = "AUTO".equals(shutter);
+        boolean autoIso = getString(R.string.auto).equals(iso);
+        boolean autoShutter = getString(R.string.auto).equals(shutter);
         if (autoIso || autoShutter) {
             // Camera2 manual exposure requires AE_OFF with both sensor values specified.
             // Returning either control to AUTO therefore resets the pair, rather than
             // leaving one UI value changed while the sensor remains in manual mode.
-            iso = "AUTO";
-            shutter = "AUTO";
+            iso = getString(R.string.auto);
+            shutter = getString(R.string.auto);
             camera.setManualIso(false, 400);
             camera.setManualExposure(false, 1_000_000_000L / Math.max(1, parseFps()));
             status.setText(getString(R.string.auto_exposure));
@@ -893,7 +893,7 @@ public final class MainActivity extends Activity {
         if (contains(camera.supportedAwbModes(), mode)) {
             camera.setWhiteBalanceMode(mode);
         } else {
-            wb = "AUTO";
+            wb = getString(R.string.auto);
             camera.setWhiteBalanceMode(CaptureRequest.CONTROL_AWB_MODE_AUTO);
         }
     }
@@ -948,8 +948,8 @@ public final class MainActivity extends Activity {
         pick(getString(R.string.cinema_pro_menu), new String[]{getString(R.string.project_settings), getString(R.string.cinema_library),
                 getString(R.string.frame_lines), getString(R.string.audio_recording)}, value -> {
             if (getString(R.string.project_settings).equals(value)) showProject();
-            else if ("Cinema library".equals(value)) showClips();
-            else if ("Frame lines".equals(value)) {
+            else if (getString(R.string.cinema_library).equals(value)) showClips();
+            else if (getString(R.string.frame_lines).equals(value)) {
                 View lines = findViewById(R.id.frame_lines);
                 lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
             } else if (getString(R.string.audio_recording).equals(value)) {
@@ -961,7 +961,7 @@ public final class MainActivity extends Activity {
     private void showAudioSettings() {
         String[] choices = new String[]{getString(R.string.microphone_on), getString(R.string.microphone_off)};
         int selected = audioEnabled ? 0 : 1;
-        new AlertDialog.Builder(this).setTitle("Audio recording")
+        new AlertDialog.Builder(this).setTitle(getString(R.string.audio_recording))
                 .setSingleChoiceItems(choices, selected, (dialog, which) -> {
                     audioEnabled = which == 0;
                     preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
@@ -977,11 +977,11 @@ public final class MainActivity extends Activity {
         name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         name.setText(currentName);
-        new AlertDialog.Builder(this).setTitle("Project settings")
+        new AlertDialog.Builder(this).setTitle(getString(R.string.project_settings))
                 .setView(name)
                 .setPositiveButton(getString(R.string.save_name), (dialog, which) -> {
                     String value = name.getText().toString().trim();
-                    if (value.isEmpty()) value = "PROJECT 01";
+                    if (value.isEmpty()) value = getString(R.string.project_default);
                     preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
                     ((TextView) findViewById(R.id.project_title)).setText(value);
                 })
