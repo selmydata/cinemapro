@@ -153,7 +153,14 @@ public final class CameraController {
             imageThread.start();
             imageHandler = new Handler(imageThread.getLooper());
             selectedSize = getDefaultVideoSize();
-            configurePreviewBufferSize(selectedSize);
+            if (selectedSize == null) {
+                callback.onError(context.getString(R.string.no_camera_video_sizes));
+                return;
+            }
+            if (!configurePreviewBufferSize(selectedSize)) {
+                callback.onError(context.getString(R.string.camera_preview_1080p_unavailable));
+                return;
+            }
             createImageReader(selectedSize);
             if (selectedSize != null) {
                 selectedFps = getMaxFrameRate(selectedSize);
@@ -288,7 +295,9 @@ public final class CameraController {
             selectedSize = nextSize;
             selectedFps = nextFps;
             selectedFpsRange = nextRange;
-            configurePreviewBufferSize(selectedSize);
+            if (!configurePreviewBufferSize(selectedSize)) {
+                throw new IllegalStateException(context.getString(R.string.camera_preview_1080p_unavailable));
+            }
             recreateImageReader(selectedSize);
             openSelectedDevice();
             return true;
@@ -323,7 +332,10 @@ public final class CameraController {
         switchingCamera = false;
         rollbackCameraState = null;
         restoreCameraState(previous);
-        configurePreviewBufferSize(selectedSize);
+        if (!configurePreviewBufferSize(selectedSize)) {
+            notifyError(message + " " + context.getString(R.string.camera_preview_1080p_unavailable));
+            return;
+        }
         recreateImageReader(selectedSize);
         try {
             if (device == null && !closing) openSelectedDevice();
@@ -768,10 +780,10 @@ public final class CameraController {
         createImageReader(size);
     }
 
-    private void configurePreviewBufferSize(Size videoSize) {
-        if (previewHolder == null || streamMap == null || videoSize == null) return;
+    private boolean configurePreviewBufferSize(Size videoSize) {
+        if (previewHolder == null || streamMap == null || videoSize == null) return false;
         Size[] previewSizes = streamMap.getOutputSizes(SurfaceHolder.class);
-        if (previewSizes == null || previewSizes.length == 0) return;
+        if (previewSizes == null || previewSizes.length == 0) return false;
         double targetRatio = (double) videoSize.getWidth() / videoSize.getHeight();
         Size best = null;
         double bestRatioDelta = Double.MAX_VALUE;
@@ -789,9 +801,9 @@ public final class CameraController {
             }
         }
         if (best == null) {
+            requestedPreviewBufferSize = null;
             previewBufferReady = false;
-            notifyError(context.getString(R.string.camera_preview_1080p_unavailable));
-            return;
+            return false;
         }
 
         requestedPreviewBufferSize = best;
@@ -801,6 +813,7 @@ public final class CameraController {
         if (!previewBufferReady) {
             previewHolder.setFixedSize(best.getWidth(), best.getHeight());
         }
+        return true;
     }
 
     public void captureStill() {
