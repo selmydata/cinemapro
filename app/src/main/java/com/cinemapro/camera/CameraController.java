@@ -137,7 +137,7 @@ public final class CameraController {
         listener = callback;
         closing = false;
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            callback.onError("Camera permission is missing");
+            callback.onError(context.getString(R.string.camera_permission_missing));
             return;
         }
         try {
@@ -161,7 +161,7 @@ public final class CameraController {
             }
             openSelectedDevice();
         } catch (Exception e) {
-            callback.onError("Camera unavailable: " + e.getMessage());
+            callback.onError(context.getString(R.string.camera_unavailable_format, e.getMessage()));
         }
     }
 
@@ -179,13 +179,13 @@ public final class CameraController {
             @Override public void onDisconnected(CameraDevice camera) {
                 camera.close();
                 if (device == camera) device = null;
-                if (requestId.equals(cameraId)) handleCameraOpenFailure("Camera disconnected");
+                if (requestId.equals(cameraId)) handleCameraOpenFailure(context.getString(R.string.camera_disconnected));
             }
             @Override public void onError(CameraDevice camera, int error) {
                 camera.close();
                 if (device == camera) device = null;
                 if (requestId.equals(cameraId)) {
-                    handleCameraOpenFailure("Camera2 error: " + error);
+                    handleCameraOpenFailure(context.getString(R.string.camera2_error_format, error));
                 }
             }
         }, null);
@@ -240,7 +240,7 @@ public final class CameraController {
             StreamConfigurationMap nextMap =
                     nextCharacteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if (nextMap == null || nextMap.getOutputSizes(MediaRecorder.class) == null) {
-                notifyError("Selected camera has no compatible video output.");
+                notifyError(context.getString(R.string.selected_camera_no_video));
                 return false;
             }
 
@@ -254,7 +254,7 @@ public final class CameraController {
             if (nextSize == null) nextSize = getDefaultVideoSize();
             if (nextSize == null) {
                 restoreCameraState(previous);
-                notifyError("Selected camera has no compatible video modes.");
+                notifyError(context.getString(R.string.selected_camera_no_video_modes));
                 return false;
             }
             List<Integer> rates = getSupportedFrameRates(nextSize);
@@ -263,7 +263,7 @@ public final class CameraController {
             Range<Integer> nextRange = findFrameRateRange(nextSize, nextFps);
             if (nextFps <= 0 || nextRange == null) {
                 restoreCameraState(previous);
-                notifyError("Selected camera has no compatible frame rate.");
+                notifyError(context.getString(R.string.selected_camera_no_fps));
                 return false;
             }
 
@@ -293,7 +293,7 @@ public final class CameraController {
             openSelectedDevice();
             return true;
         } catch (Exception e) {
-            String message = "Could not switch camera: " + e.getMessage();
+            String message = context.getString(R.string.camera_switch_failed_format, e.getMessage());
             if (switchingCamera) {
                 restoreFailedCameraSwitch(previous, message);
             } else {
@@ -328,11 +328,10 @@ public final class CameraController {
         try {
             if (device == null && !closing) openSelectedDevice();
         } catch (Exception reopenError) {
-            notifyError(message + " Previous camera could not be reopened: "
-                    + reopenError.getMessage());
+            notifyError(message + " " + context.getString(R.string.camera_previous_reopen_failed_format, reopenError.getMessage()));
             return;
         }
-        notifyError(message + " Reverted to the previous camera.");
+        notifyError(message + " " + context.getString(R.string.camera_switch_reverted));
     }
 
     private void handleCameraOpenFailure(String message) {
@@ -351,7 +350,7 @@ public final class CameraController {
             if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) return id;
         }
         String[] ids = manager.getCameraIdList();
-        if (ids.length == 0) throw new IllegalStateException("No cameras found");
+        if (ids.length == 0) throw new IllegalStateException(context.getString(R.string.no_cameras_found));
         return ids[0];
     }
 
@@ -656,9 +655,9 @@ public final class CameraController {
                     if (switchingCamera) {
                         device.close();
                         device = null;
-                        handleCameraOpenFailure("Camera preview configuration failed");
+                        handleCameraOpenFailure(context.getString(R.string.camera_preview_config_failed));
                     } else {
-                        notifyError("Camera preview configuration failed");
+                        notifyError(context.getString(R.string.camera_preview_config_failed));
                     }
                 }
             }, null);
@@ -668,9 +667,9 @@ public final class CameraController {
                     device.close();
                     device = null;
                 }
-                handleCameraOpenFailure("Could not start preview: " + e.getMessage());
+                handleCameraOpenFailure(context.getString(R.string.camera_preview_start_failed_format, e.getMessage()));
             } else {
-                notifyError("Could not start preview: " + e.getMessage());
+                notifyError(context.getString(R.string.camera_preview_start_failed_format, e.getMessage()));
             }
         }
     }
@@ -728,7 +727,7 @@ public final class CameraController {
             applySettings(request);
             session.setRepeatingRequest(request.build(), null, null);
         } catch (Exception e) {
-            notifyError("Camera rejected settings: " + e.getMessage());
+            notifyError(context.getString(R.string.camera_settings_rejected_format, e.getMessage()));
         }
     }
 
@@ -791,7 +790,7 @@ public final class CameraController {
         }
         if (best == null) {
             previewBufferReady = false;
-            notifyError("Camera has no preview output at or below 1080p.");
+            notifyError(context.getString(R.string.camera_preview_1080p_unavailable));
             return;
         }
 
@@ -807,7 +806,7 @@ public final class CameraController {
     public void captureStill() {
         if (device == null || session == null || imageReader == null || imageCaptureInFlight
                 || recording || recordingStarting) {
-            notifyImageError("Frame grab is unavailable while the camera is busy.");
+            notifyImageError(context.getString(R.string.frame_grab_busy));
             return;
         }
         try {
@@ -838,12 +837,12 @@ public final class CameraController {
 
                 @Override public void onCaptureFailed(CameraCaptureSession activeSession,
                         CaptureRequest request, android.hardware.camera2.CaptureFailure failure) {
-                    failImageCapture("Camera could not capture the frame.");
+                    failImageCapture(context.getString(R.string.frame_grab_failed));
                     restorePreviewRequest();
                 }
             }, imageHandler);
         } catch (Exception e) {
-            failImageCapture("Frame grab failed: " + e.getMessage());
+            failImageCapture(context.getString(R.string.frame_grab_failed_format, e.getMessage()));
         }
     }
 
@@ -853,7 +852,7 @@ public final class CameraController {
             applySettings(request);
             session.setRepeatingRequest(request.build(), null, imageHandler);
         } catch (Exception e) {
-            notifyError("Could not restore camera preview: " + e.getMessage());
+            notifyError(context.getString(R.string.preview_restore_failed_format, e.getMessage()));
         }
     }
 
@@ -869,12 +868,12 @@ public final class CameraController {
             values.put(MediaStore.Images.Media.IS_PENDING, 1);
             imageOutputUri = context.getContentResolver().insert(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-            if (imageOutputUri == null) throw new IOException("Could not create image in MediaStore");
+            if (imageOutputUri == null) throw new IOException(context.getString(R.string.media_store_image_create_failed));
         } else {
             File directory = new File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
                     "CinemaPro");
             if (!directory.exists() && !directory.mkdirs()) {
-                throw new IOException("Could not create Pictures directory");
+                throw new IOException(context.getString(R.string.camera_images_dir_failed));
             }
             imageOutputFile = new File(directory, fileName);
         }
@@ -890,7 +889,7 @@ public final class CameraController {
             buffer.get(bytes);
             saveCapturedImage(bytes);
         } catch (Exception e) {
-            failImageCapture("Could not save frame grab: " + e.getMessage());
+            failImageCapture(context.getString(R.string.frame_grab_save_failed_format, e.getMessage()));
         } finally {
             if (image != null) image.close();
         }
@@ -900,7 +899,7 @@ public final class CameraController {
         String location;
         if (imageOutputUri != null) {
             try (OutputStream output = context.getContentResolver().openOutputStream(imageOutputUri, "w")) {
-                if (output == null) throw new IOException("Could not open image output");
+                if (output == null) throw new IOException(context.getString(R.string.media_store_image_open_failed));
                 output.write(bytes);
                 output.flush();
             }
@@ -917,7 +916,7 @@ public final class CameraController {
                     new String[]{imageOutputFile.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
             location = imageOutputFile.getAbsolutePath();
         } else {
-            throw new IOException("Image output was not initialized");
+            throw new IOException(context.getString(R.string.media_store_image_uninitialized));
         }
 
         imageCaptureInFlight = false;
@@ -947,12 +946,12 @@ public final class CameraController {
     public void startRecording(boolean withAudio) {
         if (device == null || recording || recordingStarting || selectedSize == null
                 || selectedFpsRange == null || !previewBufferReady || session == null) {
-            notifyError("Camera is not ready for recording");
+            notifyError(context.getString(R.string.camera_not_ready_recording));
             return;
         }
         if (!getSupportedVideoSizes().contains(selectedSize)
                 || !getSupportedFrameRates(selectedSize).contains(selectedFps)) {
-            notifyError("The selected resolution and frame rate are not supported by the camera encoder.");
+            notifyError(context.getString(R.string.video_mode_not_supported));
             return;
         }
 
@@ -977,7 +976,7 @@ public final class CameraController {
                 recorder.setAudioChannels(1);
             }
             recorder.setOnErrorListener((mediaRecorder, what, extra) -> {
-                failRecording("MediaRecorder error " + what + " (detail " + extra + ").");
+                failRecording(context.getString(R.string.recorder_error_format, what, extra));
             });
             recorder.setOnInfoListener((mediaRecorder, what, extra) -> {
                 if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
@@ -1003,7 +1002,7 @@ public final class CameraController {
                 @Override public void onConfigured(CameraCaptureSession configured) {
                     if (device == null || recorder == null) {
                         configured.close();
-                        failRecording("Camera closed before the recording session was ready.");
+                        failRecording(context.getString(R.string.camera_closed_before_recording));
                         return;
                     }
                     try {
@@ -1019,15 +1018,15 @@ public final class CameraController {
                         recording = true;
                         if (listener != null) listener.onRecordingStarted();
                     } catch (Exception e) {
-                        failRecording("Could not start recording: " + e.getMessage());
+                        failRecording(context.getString(R.string.recorder_start_failed_format, e.getMessage()));
                     }
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession failed) {
-                    failRecording("Camera could not configure the recording session");
+                    failRecording(context.getString(R.string.recording_session_config_failed));
                 }
             }, null);
         } catch (Exception e) {
-            failRecording("Recording setup failed: " + e.getMessage());
+            failRecording(context.getString(R.string.recording_setup_failed_format, e.getMessage()));
         }
     }
 
@@ -1049,8 +1048,8 @@ public final class CameraController {
             }
         } catch (Exception e) {
             saved = hasOutputData();
-            failure = "Recording could not be finalized: " + e.getMessage()
-                    + (saved ? " A partial file was retained; playback may fail." : "");
+            failure = context.getString(R.string.recording_finalize_failed_format, e.getMessage())
+                    + (saved ? " " + context.getString(R.string.partial_file_warning) : "");
         }
         String location = saved ? outputLocation() : null;
         releaseRecorder();
@@ -1080,7 +1079,7 @@ public final class CameraController {
                 saved = true;
             } catch (Exception ignored) {
                 saved = hasOutputData();
-                if (saved) message += " A partial file was retained; playback may fail.";
+                if (saved) message += " " + context.getString(R.string.partial_file_warning);
             }
         }
         String location = saved ? outputLocation() : null;
@@ -1119,12 +1118,12 @@ public final class CameraController {
             values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/CinemaPro");
             values.put(MediaStore.Video.Media.IS_PENDING, 1);
             outputUri = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
-            if (outputUri == null) throw new IOException("Could not create video in MediaStore");
+            if (outputUri == null) throw new IOException(context.getString(R.string.media_store_video_create_failed));
             outputDescriptor = context.getContentResolver().openFileDescriptor(outputUri, "w");
-            if (outputDescriptor == null) throw new IOException("Could not open video output");
+            if (outputDescriptor == null) throw new IOException(context.getString(R.string.media_store_video_open_failed));
         } else {
             File directory = new File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "CinemaPro");
-            if (!directory.exists() && !directory.mkdirs()) throw new IOException("Could not create Movies directory");
+            if (!directory.exists() && !directory.mkdirs()) throw new IOException(context.getString(R.string.camera_movies_dir_failed));
             outputFile = new File(directory, fileName);
         }
     }
@@ -1218,7 +1217,7 @@ public final class CameraController {
             imageThread = null;
             imageHandler = null;
         }
-        if (imageCaptureInFlight) failImageCapture("Frame grab cancelled.");
+        if (imageCaptureInFlight) failImageCapture(context.getString(R.string.frame_grab_cancelled));
     }
 
     private void notifyError(String message) {
