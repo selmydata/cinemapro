@@ -1,10 +1,10 @@
 🎬 Cinema Pro
 ---
 <div align="center">
-""Android" (https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)" (https://www.android.com/)
-""Camera2" (https://img.shields.io/badge/API-Camera2-222222?style=for-the-badge&logo=android)" (https://developer.android.com/media/camera/camera2)
-""Build" (https://img.shields.io/github/actions/workflow/status/selmydata/cinemapro/android-ci.yml?style=for-the-badge&logo=githubactions&label=Build)" (https://github.com/selmydata/cinemapro/actions)
-""Release" (https://img.shields.io/badge/Release-Alpha-orange?style=for-the-badge)" (https://github.com/selmydata/cinemapro/releases)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
+[![Camera2](https://img.shields.io/badge/API-Camera2-222222?style=for-the-badge&logo=android)](https://developer.android.com/media/camera/camera2)
+[![Build](https://img.shields.io/github/actions/workflow/status/selmydata/cinemapro/android-ci.yml?style=for-the-badge&logo=githubactions&label=Build)](https://github.com/selmydata/cinemapro/actions)
+[![Release](https://img.shields.io/badge/Release-Alpha-orange?style=for-the-badge)](https://github.com/selmydata/cinemapro/releases)
 
 [DOWNLOAD APK](https://github.com/selmydata/cinemapro/releases) · [REPORT A BUG](https://github.com/selmydata/cinemapro/issues) · [SOURCE CODE](https://github.com/selmydata/cinemapro)
 </div>
@@ -27,7 +27,7 @@ Download
 
 Download the latest available build from GitHub Releases.
 
-""Download" (https://img.shields.io/badge/GET_CINEMA_PRO-Download_APK-0A84FF?style=for-the-badge&logo=android&logoColor=white)" (https://github.com/selmydata/cinemapro/releases)
+[![Download](https://img.shields.io/badge/GET_CINEMA_PRO-Download_APK-0A84FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/selmydata/cinemapro/releases)
 
 </div>1. Open the Releases page.
 2. Download the APK asset.
