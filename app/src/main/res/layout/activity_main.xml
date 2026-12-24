@@ -15,7 +15,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginTop="16dp"
         android:layout_marginEnd="236dp"
-        android:layout_marginBottom="72dp"
+        android:layout_marginBottom="76dp"
         android:background="@drawable/frame_border"
         android:clickable="false"
         android:focusable="false" />
@@ -25,7 +25,7 @@
         android:layout_width="224dp"
         android:layout_height="match_parent"
         android:layout_gravity="top|end"
-        android:layout_marginBottom="62dp"
+        android:layout_marginBottom="66dp"
         android:background="#E6101114"
         android:fillViewport="false"
         android:overScrollMode="never"
@@ -156,7 +156,7 @@
     <LinearLayout
         android:id="@+id/bottom_panel"
         android:layout_width="match_parent"
-        android:layout_height="62dp"
+        android:layout_height="66dp"
         android:layout_gravity="bottom"
         android:background="#F208090B"
         android:gravity="center_vertical"
@@ -207,8 +207,10 @@
 
         <TextView
             android:id="@+id/grab_button"
-            android:layout_width="52dp"
-            android:layout_height="match_parent"
+            android:layout_width="58dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/grab_button_bg"
             android:contentDescription="Capture frame"
             android:gravity="center"
             android:text="GRAB"
@@ -218,12 +220,15 @@
 
         <TextView
             android:id="@+id/record_button"
-            android:layout_width="58dp"
-            android:layout_height="match_parent"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_marginEnd="2dp"
+            android:background="@drawable/record_button_bg"
             android:contentDescription="Start recording"
             android:gravity="center"
-            android:text="● REC"
-            android:textColor="#F39234"
-            android:textSize="15sp" />
+            android:text="REC"
+            android:textColor="#F05B50"
+            android:textSize="10sp"
+            android:letterSpacing="0.04" />
     </LinearLayout>
 </FrameLayout>
