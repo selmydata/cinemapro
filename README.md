@@ -49,3 +49,6 @@ When reporting a camera issue, include your device model, Android version, selec
 ---
 
 Cinema Pro for Android
+
+[![Issues](https://img.shields.io/github/issues/selmydata/cinemapro?style=for-the-badge&logo=github&label=Issues)](https://github.com/selmydata/cinemapro/issues)
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/ZW5MvMxgKW)
