@@ -164,6 +164,10 @@ public final class CameraController {
         }
     }
 
+    public String getCurrentCameraId() {
+        return cameraId;
+    }
+
     public String getCurrentLensLabel() {
         return getLensLabel(cameraId);
     }
@@ -642,12 +646,14 @@ public final class CameraController {
             applySettings(still);
             still.set(CaptureRequest.JPEG_ORIENTATION, getOutputOrientation());
 
-            int[] afModes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
-            if (afModes != null) {
-                for (int mode : afModes) {
-                    if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) {
-                        still.set(CaptureRequest.CONTROL_AF_MODE, mode);
-                        break;
+            if (!manualFocus) {
+                int[] afModes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+                if (afModes != null) {
+                    for (int mode : afModes) {
+                        if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) {
+                            still.set(CaptureRequest.CONTROL_AF_MODE, mode);
+                            break;
+                        }
                     }
                 }
             }
