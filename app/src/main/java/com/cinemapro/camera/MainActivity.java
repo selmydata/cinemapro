@@ -99,6 +99,8 @@ public final class MainActivity extends Activity {
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         preview = findViewById(R.id.camera_preview);
         status = findViewById(R.id.status_text);
+        ((TextView) findViewById(R.id.project_title)).setText(
+                preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         adjustPreviewBounds());
@@ -246,7 +248,7 @@ public final class MainActivity extends Activity {
         }
 
         TextView clipNumber = findViewById(R.id.clip_number);
-        if (clipNumber != null && canReadCinemaMedia()) {
+        if (clipNumber != null && canReadCinemaMedia() && !recording) {
             int videos = 0;
             for (MediaItem item : queryCinemaMedia()) if (item.video) videos++;
             clipNumber.setText(String.format(Locale.US, "%03d", videos + 1));
@@ -519,6 +521,13 @@ public final class MainActivity extends Activity {
                 shutter = "AUTO";
             } else {
                 iso = value;
+                if ("AUTO".equals(shutter)) shutter = defaultManualShutter();
+                if (shutter == null) {
+                    iso = "AUTO";
+                    shutter = "AUTO";
+                    Toast.makeText(this, "This frame rate leaves no supported manual shutter time.",
+                            Toast.LENGTH_LONG).show();
+                }
             }
             applyExposureControls();
             refresh();
@@ -550,6 +559,13 @@ public final class MainActivity extends Activity {
                 shutter = "AUTO";
             } else {
                 shutter = value;
+                if ("AUTO".equals(iso)) iso = defaultManualIso();
+                if (iso == null) {
+                    iso = "AUTO";
+                    shutter = "AUTO";
+                    Toast.makeText(this, "Manual ISO is unavailable on this camera.",
+                            Toast.LENGTH_LONG).show();
+                }
             }
             applyExposureControls();
             refresh();
@@ -676,6 +692,24 @@ public final class MainActivity extends Activity {
     private boolean contains(int[] values, int target) {
         for (int value : values) if (value == target) return true;
         return false;
+    }
+
+    private String defaultManualShutter() {
+        if (camera == null || !camera.supportsManualExposure()) return null;
+        Range<Long> range = camera.exposureRange();
+        long framePeriod = 1_000_000_000L / Math.max(1, parseFps());
+        if (framePeriod < range.getLower()) return null;
+        long exposure = Math.max(range.getLower(), Math.min(range.getUpper(), framePeriod / 2L));
+        exposure = Math.min(exposure, framePeriod);
+        if (exposure <= 0L) return null;
+        long denominator = Math.max(1L, Math.round(1_000_000_000d / exposure));
+        return "1/" + denominator;
+    }
+
+    private String defaultManualIso() {
+        if (camera == null || !camera.supportsManualIso()) return null;
+        Range<Integer> range = camera.isoRange();
+        return String.valueOf(Math.max(range.getLower(), Math.min(range.getUpper(), 400)));
     }
 
     private void applyExposureControls() {
