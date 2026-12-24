@@ -68,6 +68,14 @@ jobs:
           VERSION_CODE="$(date -u -d "$RUN_STARTED_AT" +%s)"
           gradle --no-daemon -PversionCode="$VERSION_CODE" assembleDebug
 
+      - name: Verify launcher icon metadata
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "^application: .*icon=" "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "^launchable-activity:" "$RUNNER_TEMP/apk-badging.txt"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
