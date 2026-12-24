@@ -296,7 +296,9 @@ public final class CameraController {
         if (sizes == null || sizes.length == 0) return Collections.emptyList();
         List<Size> result = new ArrayList<>();
         for (Size size : sizes) {
-            if (encoderSupportsSize(size)) result.add(size);
+            if (encoderSupportsSize(size) && !getSupportedFrameRates(size).isEmpty()) {
+                result.add(size);
+            }
         }
         Collections.sort(result, new Comparator<Size>() {
             @Override public int compare(Size a, Size b) {
@@ -427,11 +429,25 @@ public final class CameraController {
     public boolean isRecording() { return recording || recordingStarting; }
     public boolean isCaptureSessionReady() { return device != null && session != null; }
 
+    private boolean supportsManualSensor() {
+        if (characteristics == null) return false;
+        int[] capabilities = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+        if (capabilities == null) return false;
+        for (int capability : capabilities) {
+            if (capability == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean supportsManualIso() {
-        return characteristics != null && characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) != null;
+        return supportsManualSensor()
+                && characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) != null;
     }
     public boolean supportsManualExposure() {
-        return characteristics != null && characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) != null;
+        return supportsManualSensor()
+                && characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) != null;
     }
     public Range<Integer> isoRange() {
         return characteristics == null ? null : characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
