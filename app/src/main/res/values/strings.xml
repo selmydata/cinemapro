@@ -143,4 +143,16 @@
     <string name="lens_optics_format">%1$s · %2$s · ID %3$s</string>
     <string name="lens_focal_length_format">%1$.1fmm</string>
     <string name="lens_camera_id_format">CAMERA · ID %1$s</string>
+    <string name="not_available">N/A</string>
+    <string name="record_button_stop">STOP</string>
+    <string name="record_button_start">REC</string>
+    <string name="feature_manual_iso">Manual ISO</string>
+    <string name="feature_manual_shutter">Manual shutter</string>
+    <string name="feature_manual_exposure">Manual exposure</string>
+    <string name="feature_selected_exposure">Selected exposure</string>
+    <string name="feature_camera_effects">Camera color effects</string>
+    <string name="feature_camera_switching">Camera switching</string>
+    <string name="feature_manual_focus">Manual focus</string>
+    <string name="timecode_initial">00:00:00:00</string>
+    <string name="clip_number_default">001</string>
 </resources>
