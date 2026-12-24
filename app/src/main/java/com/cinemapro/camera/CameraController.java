@@ -876,7 +876,9 @@ public final class CameraController {
                 saved = true;
             }
         } catch (Exception e) {
-            failure = "Recording could not be finalized: " + e.getMessage();
+            saved = hasOutputData();
+            failure = "Recording could not be finalized: " + e.getMessage()
+                    + (saved ? " A partial file was retained; playback may fail." : "");
         }
         String location = saved ? outputLocation() : null;
         releaseRecorder();
@@ -904,7 +906,8 @@ public final class CameraController {
                 recorder.stop();
                 saved = true;
             } catch (Exception ignored) {
-                // A failed muxer cannot be recovered as a valid MP4.
+                saved = hasOutputData();
+                if (saved) message += " A partial file was retained; playback may fail.";
             }
         }
         String location = saved ? outputLocation() : null;
@@ -922,6 +925,15 @@ public final class CameraController {
         if (listener != null) listener.onRecordingStopped(location);
         if (!closing && device != null && previewSurface != null && previewSurface.isValid()) {
             startPreview();
+        }
+    }
+
+    private boolean hasOutputData() {
+        try {
+            if (outputFile != null) return outputFile.exists() && outputFile.length() > 0L;
+            return outputDescriptor != null && outputDescriptor.getStatSize() > 0L;
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
