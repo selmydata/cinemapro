@@ -624,7 +624,8 @@ public final class CameraController {
         if (device == null || previewSurface == null || !previewSurface.isValid()
                 || !previewBufferReady || session != null) return;
         try {
-            CaptureRequest.Builder previewRequest = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            final CameraDevice sessionDevice = device;
+            CaptureRequest.Builder previewRequest = sessionDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             previewRequest.addTarget(previewSurface);
             List<Surface> outputs = new ArrayList<>();
             outputs.add(previewSurface);
@@ -632,7 +633,7 @@ public final class CameraController {
             applySettings(previewRequest);
             device.createCaptureSession(outputs, new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession configured) {
-                    if (device == null) {
+                    if (device != sessionDevice || closing) {
                         configured.close();
                         return;
                     }
@@ -647,8 +648,11 @@ public final class CameraController {
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession failed) {
                     failed.close();
+                    if (device != sessionDevice || closing) return;
                     session = null;
                     if (switchingCamera) {
+                        device.close();
+                        device = null;
                         handleCameraOpenFailure("Camera preview configuration failed");
                     } else {
                         notifyError("Camera preview configuration failed");
@@ -656,7 +660,15 @@ public final class CameraController {
                 }
             }, null);
         } catch (Exception e) {
-            notifyError("Could not start preview: " + e.getMessage());
+            if (switchingCamera) {
+                if (device != null) {
+                    device.close();
+                    device = null;
+                }
+                handleCameraOpenFailure("Could not start preview: " + e.getMessage());
+            } else {
+                notifyError("Could not start preview: " + e.getMessage());
+            }
         }
     }
 
