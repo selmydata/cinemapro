@@ -69,6 +69,10 @@ public final class CameraController {
     private SurfaceHolder previewHolder;
     private Listener listener;
     private boolean closing;
+    private Size requestedPreviewBufferSize;
+    private boolean previewBufferReady;
+    private CameraState rollbackCameraState;
+    private boolean switchingCamera;
     private ImageReader imageReader;
     private HandlerThread imageThread;
     private Handler imageHandler;
@@ -96,12 +100,38 @@ public final class CameraController {
     private boolean recording;
     private boolean recordingStarting;
 
+    private static final class CameraState {
+        final String cameraId;
+        final CameraCharacteristics characteristics;
+        final StreamConfigurationMap streamMap;
+        final Size selectedSize;
+        final int selectedFps;
+        final Range<Integer> selectedFpsRange;
+        final long maxFrameDurationNs;
+
+        CameraState(String cameraId, CameraCharacteristics characteristics,
+                    StreamConfigurationMap streamMap, Size selectedSize, int selectedFps,
+                    Range<Integer> selectedFpsRange, long maxFrameDurationNs) {
+            this.cameraId = cameraId;
+            this.characteristics = characteristics;
+            this.streamMap = streamMap;
+            this.selectedSize = selectedSize;
+            this.selectedFps = selectedFps;
+            this.selectedFpsRange = selectedFpsRange;
+            this.maxFrameDurationNs = maxFrameDurationNs;
+        }
+    }
+
     public CameraController(Context context) {
         this.context = context.getApplicationContext();
         manager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
+        open(holder, null, callback);
+    }
+
+    public void open(SurfaceHolder holder, String preferredCameraId, Listener callback) {
         previewHolder = holder;
         previewSurface = holder == null ? null : holder.getSurface();
         listener = callback;
@@ -111,7 +141,9 @@ public final class CameraController {
             return;
         }
         try {
-            cameraId = findBackCamera();
+            List<String> availableIds = getAvailableLensIds();
+            cameraId = preferredCameraId != null && availableIds.contains(preferredCameraId)
+                    ? preferredCameraId : findBackCamera();
             characteristics = manager.getCameraCharacteristics(cameraId);
             streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Long maxDuration = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
@@ -134,9 +166,10 @@ public final class CameraController {
     }
 
     private void openSelectedDevice() throws CameraAccessException {
-        manager.openCamera(cameraId, new CameraDevice.StateCallback() {
+        final String requestId = cameraId;
+        manager.openCamera(requestId, new CameraDevice.StateCallback() {
             @Override public void onOpened(CameraDevice camera) {
-                if (closing) {
+                if (closing || !requestId.equals(cameraId)) {
                     camera.close();
                     return;
                 }
@@ -145,13 +178,15 @@ public final class CameraController {
             }
             @Override public void onDisconnected(CameraDevice camera) {
                 camera.close();
-                device = null;
-                notifyError("Camera disconnected");
+                if (device == camera) device = null;
+                if (requestId.equals(cameraId)) handleCameraOpenFailure("Camera disconnected");
             }
             @Override public void onError(CameraDevice camera, int error) {
                 camera.close();
-                device = null;
-                notifyError("Camera2 error: " + error);
+                if (device == camera) device = null;
+                if (requestId.equals(cameraId)) {
+                    handleCameraOpenFailure("Camera2 error: " + error);
+                }
             }
         }, null);
     }
@@ -173,7 +208,7 @@ public final class CameraController {
     }
 
     public String getLensLabel(String id) {
-        if (id == null) return "N/A";
+        if (id == null) return "CAMERA ?";
         try {
             CameraCharacteristics c = manager.getCameraCharacteristics(id);
             Integer facing = c.get(CameraCharacteristics.LENS_FACING);
@@ -181,23 +216,56 @@ public final class CameraController {
                     ? "FRONT" : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
                     ? "EXTERNAL" : "BACK";
             float[] focalLengths = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-            if (focalLengths != null && focalLengths.length > 0) {
-                return side + " · " + String.format(Locale.US, "%.1fmm", focalLengths[0]);
-            }
-            return side + " · CAMERA " + id;
+            String optics = focalLengths != null && focalLengths.length > 0
+                    ? String.format(Locale.US, "%.1fmm", focalLengths[0]) : "CAMERA";
+            return side + " · " + optics + " · ID " + id;
         } catch (CameraAccessException e) {
-            return "CAMERA " + id;
+            return "CAMERA · ID " + id;
         }
     }
 
     public boolean switchCamera(String nextCameraId) {
         if (nextCameraId == null || nextCameraId.equals(cameraId)) return true;
-        if (isRecording() || closing) return false;
+        if (isRecording() || closing || switchingCamera) return false;
         List<String> ids = getAvailableLensIds();
         if (!ids.contains(nextCameraId)) return false;
-        String previousSize = selectedSize == null ? null : formatSize(selectedSize);
-        int previousFps = selectedFps;
+
+        CameraState previous = snapshotCameraState();
         try {
+            CameraCharacteristics nextCharacteristics =
+                    manager.getCameraCharacteristics(nextCameraId);
+            StreamConfigurationMap nextMap =
+                    nextCharacteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            if (nextMap == null || nextMap.getOutputSizes(MediaRecorder.class) == null) {
+                notifyError("Selected camera has no compatible video output.");
+                return false;
+            }
+
+            // Validate the candidate while the current camera remains open.
+            characteristics = nextCharacteristics;
+            streamMap = nextMap;
+            Long duration = nextCharacteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
+            maxFrameDurationNs = duration == null ? 0L : duration;
+            Size nextSize = findVideoSize(previous.selectedSize == null
+                    ? null : formatSize(previous.selectedSize));
+            if (nextSize == null) nextSize = getDefaultVideoSize();
+            if (nextSize == null) {
+                restoreCameraState(previous);
+                notifyError("Selected camera has no compatible video modes.");
+                return false;
+            }
+            List<Integer> rates = getSupportedFrameRates(nextSize);
+            int nextFps = rates.contains(previous.selectedFps)
+                    ? previous.selectedFps : getMaxFrameRate(nextSize);
+            Range<Integer> nextRange = findFrameRateRange(nextSize, nextFps);
+            if (nextFps <= 0 || nextRange == null) {
+                restoreCameraState(previous);
+                notifyError("Selected camera has no compatible frame rate.");
+                return false;
+            }
+
+            switchingCamera = true;
+            rollbackCameraState = previous;
             if (session != null) {
                 try { session.stopRepeating(); } catch (Exception ignored) { }
                 session.close();
@@ -205,30 +273,65 @@ public final class CameraController {
             }
             request = null;
             if (device != null) {
-                device.close();
+                CameraDevice previousDevice = device;
                 device = null;
+                previousDevice.close();
             }
+
             cameraId = nextCameraId;
-            characteristics = manager.getCameraCharacteristics(cameraId);
-            streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            Long maxDuration = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
-            maxFrameDurationNs = maxDuration == null ? 0L : maxDuration;
-            Size requestedSize = findVideoSize(previousSize);
-            selectedSize = requestedSize == null ? getDefaultVideoSize() : requestedSize;
-            if (selectedSize == null) {
-                notifyError("Selected camera has no compatible video output sizes.");
-                return false;
-            }
-            List<Integer> rates = getSupportedFrameRates(selectedSize);
-            selectedFps = rates.contains(previousFps) ? previousFps : getMaxFrameRate(selectedSize);
-            selectedFpsRange = findFrameRateRange(selectedSize, selectedFps);
+            characteristics = nextCharacteristics;
+            streamMap = nextMap;
+            maxFrameDurationNs = duration == null ? 0L : duration;
+            selectedSize = nextSize;
+            selectedFps = nextFps;
+            selectedFpsRange = nextRange;
             configurePreviewBufferSize(selectedSize);
             recreateImageReader(selectedSize);
             openSelectedDevice();
             return true;
         } catch (Exception e) {
-            notifyError("Could not switch camera: " + e.getMessage());
+            restoreFailedCameraSwitch(previous, "Could not switch camera: " + e.getMessage());
             return false;
+        }
+    }
+
+    private CameraState snapshotCameraState() {
+        return new CameraState(cameraId, characteristics, streamMap, selectedSize,
+                selectedFps, selectedFpsRange, maxFrameDurationNs);
+    }
+
+    private void restoreCameraState(CameraState state) {
+        cameraId = state.cameraId;
+        characteristics = state.characteristics;
+        streamMap = state.streamMap;
+        selectedSize = state.selectedSize;
+        selectedFps = state.selectedFps;
+        selectedFpsRange = state.selectedFpsRange;
+        maxFrameDurationNs = state.maxFrameDurationNs;
+    }
+
+    private void restoreFailedCameraSwitch(CameraState previous, String message) {
+        switchingCamera = false;
+        rollbackCameraState = null;
+        restoreCameraState(previous);
+        configurePreviewBufferSize(selectedSize);
+        recreateImageReader(selectedSize);
+        try {
+            if (device == null && !closing) openSelectedDevice();
+        } catch (Exception reopenError) {
+            notifyError(message + " Previous camera could not be reopened: "
+                    + reopenError.getMessage());
+            return;
+        }
+        notifyError(message + " Reverted to the previous camera.");
+    }
+
+    private void handleCameraOpenFailure(String message) {
+        if (switchingCamera && rollbackCameraState != null) {
+            CameraState previous = rollbackCameraState;
+            restoreFailedCameraSwitch(previous, message);
+        } else {
+            notifyError(message);
         }
     }
 
@@ -502,8 +605,18 @@ public final class CameraController {
         applyCurrentRequest();
     }
 
+    public void onPreviewSurfaceChanged(int width, int height) {
+        if (requestedPreviewBufferSize == null) return;
+        previewBufferReady = width == requestedPreviewBufferSize.getWidth()
+                && height == requestedPreviewBufferSize.getHeight();
+        if (previewBufferReady && device != null && session == null && !isRecording()) {
+            startPreview();
+        }
+    }
+
     private void startPreview() {
-        if (device == null || previewSurface == null || !previewSurface.isValid()) return;
+        if (device == null || previewSurface == null || !previewSurface.isValid()
+                || !previewBufferReady || session != null) return;
         try {
             CaptureRequest.Builder previewRequest = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             previewRequest.addTarget(previewSurface);
@@ -634,6 +747,7 @@ public final class CameraController {
         double bestRatioDelta = Double.MAX_VALUE;
         long bestArea = -1L;
         for (Size candidate : previewSizes) {
+            if (candidate.getWidth() > 1920 || candidate.getHeight() > 1080) continue;
             double ratio = (double) candidate.getWidth() / candidate.getHeight();
             double delta = Math.abs(ratio - targetRatio);
             long area = (long) candidate.getWidth() * candidate.getHeight();
@@ -644,11 +758,18 @@ public final class CameraController {
                 bestArea = area;
             }
         }
-        if (best != null) {
-            android.graphics.Rect frame = previewHolder.getSurfaceFrame();
-            if (frame.width() != best.getWidth() || frame.height() != best.getHeight()) {
-                previewHolder.setFixedSize(best.getWidth(), best.getHeight());
-            }
+        if (best == null) {
+            previewBufferReady = false;
+            notifyError("Camera has no preview output at or below 1080p.");
+            return;
+        }
+
+        requestedPreviewBufferSize = best;
+        android.graphics.Rect frame = previewHolder.getSurfaceFrame();
+        previewBufferReady = frame.width() == best.getWidth()
+                && frame.height() == best.getHeight();
+        if (!previewBufferReady) {
+            previewHolder.setFixedSize(best.getWidth(), best.getHeight());
         }
     }
 
@@ -793,7 +914,8 @@ public final class CameraController {
     }
 
     public void startRecording(boolean withAudio) {
-        if (device == null || recording || recordingStarting || selectedSize == null || selectedFpsRange == null) {
+        if (device == null || recording || recordingStarting || selectedSize == null
+                || selectedFpsRange == null || !previewBufferReady || session == null) {
             notifyError("Camera is not ready for recording");
             return;
         }
@@ -1013,7 +1135,14 @@ public final class CameraController {
             }
         }
         Integer sensor = characteristics == null ? 0 : characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION);
-        return (((sensor == null ? 0 : sensor) - rotation) + 360) % 360;
+        int sensorOrientation = sensor == null ? 0 : sensor;
+        Integer facing = characteristics == null
+                ? null : characteristics.get(CameraCharacteristics.LENS_FACING);
+        boolean frontFacing = facing != null
+                && facing == CameraCharacteristics.LENS_FACING_FRONT;
+        return frontFacing
+                ? (sensorOrientation + rotation) % 360
+                : (sensorOrientation - rotation + 360) % 360;
     }
 
     private void releaseRecorder() {
@@ -1049,6 +1178,10 @@ public final class CameraController {
             imageReader.close();
             imageReader = null;
         }
+        requestedPreviewBufferSize = null;
+        previewBufferReady = false;
+        rollbackCameraState = null;
+        switchingCamera = false;
         if (imageThread != null) {
             imageThread.quitSafely();
             imageThread = null;
