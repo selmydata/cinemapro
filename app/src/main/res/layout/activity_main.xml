@@ -138,34 +138,38 @@
                     android:letterSpacing="0.04" />
 
                 <TextView
+                    android:id="@+id/hdr_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="HDR —"
+                    android:text="HDR OFF"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
 
                 <TextView
+                    android:id="@+id/codec_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="CODEC —"
+                    android:text="H.264"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
 
                 <TextView
+                    android:id="@+id/battery_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="BAT —"
+                    android:text="BAT --"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
 
                 <TextView
+                    android:id="@+id/memory_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="MEM —"
+                    android:text="APP --"
                     android:textColor="#BFC1C4"
                     android:textSize="10sp" />
 
