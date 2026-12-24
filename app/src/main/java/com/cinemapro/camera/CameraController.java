@@ -411,14 +411,16 @@ public final class CameraController {
         selectedFps = fps;
         selectedFpsRange = range;
         if (sizeChanged) {
-            configurePreviewBufferSize(size);
-            recreateImageReader(size);
-            if (device != null && session != null && !isRecording()) {
+            boolean restartPreview = device != null && session != null && !isRecording();
+            if (restartPreview) {
+                try { session.stopRepeating(); } catch (Exception ignored) { }
                 session.close();
                 session = null;
                 request = null;
-                startPreview();
             }
+            configurePreviewBufferSize(size);
+            recreateImageReader(size);
+            if (restartPreview) startPreview();
         }
         applyCurrentRequest();
         return true;
