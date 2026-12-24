@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
     private final Handler uiHandler = new Handler();
     private final Runnable timecodeTicker = new Runnable() {
         @Override public void run() {
-            updateTimecode();
+            updateReadouts();
             if (recording) uiHandler.postDelayed(this, 200L);
         }
     };
@@ -327,7 +327,7 @@ public final class MainActivity extends Activity {
                     recording = true;
                     recordingStartedAtMs = SystemClock.elapsedRealtime();
                     status.setText("RECORDING");
-                    ((TextView) findViewById(R.id.codec_readout)).setText("AVC");
+                    ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
                     updateRecordButton();
                     uiHandler.removeCallbacks(timecodeTicker);
                     uiHandler.post(timecodeTicker);
@@ -339,7 +339,6 @@ public final class MainActivity extends Activity {
                     recording = false;
                     status.setText("CAMERA READY");
                     updateRecordButton();
-                    updateReadouts();
                     uiHandler.removeCallbacks(timecodeTicker);
                     updateReadouts();
                     if (savedLocation != null) {
@@ -445,7 +444,9 @@ public final class MainActivity extends Activity {
                         fps = String.valueOf(nextFps);
                         persistVideoMode();
                         refresh();
+                        adaptManualShutterForFrameRate();
                         adjustPreviewBounds();
+                        adaptManualShutterForFrameRate();
                     }
                     dialog.dismiss();
                 })
@@ -722,6 +723,30 @@ public final class MainActivity extends Activity {
     private boolean contains(int[] values, int target) {
         for (int value : values) if (value == target) return true;
         return false;
+    }
+
+    private void adaptManualShutterForFrameRate() {
+        if (camera == null || "AUTO".equals(shutter)) return;
+        try {
+            int denominator = Integer.parseInt(shutter.substring(shutter.indexOf('/') + 1));
+            long exposureNs = 1_000_000_000L / denominator;
+            long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
+            if (exposureNs > framePeriodNs) {
+                String safeShutter = defaultManualShutter();
+                if (safeShutter == null) {
+                    iso = "AUTO";
+                    shutter = "AUTO";
+                    camera.setManualIso(false, 400);
+                    camera.setManualExposure(false, framePeriodNs);
+                } else {
+                    shutter = safeShutter;
+                    applyExposureControls();
+                }
+                refresh();
+                Toast.makeText(this, "Shutter adjusted to preserve the selected frame rate.",
+                        Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception ignored) { }
     }
 
     private String defaultManualShutter() {
