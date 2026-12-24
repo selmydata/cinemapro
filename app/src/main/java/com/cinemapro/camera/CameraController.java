@@ -156,8 +156,10 @@ public final class CameraController {
                 if (!MediaFormat.MIMETYPE_VIDEO_AVC.equalsIgnoreCase(type)) continue;
                 try {
                     MediaCodecInfo.CodecCapabilities capabilities = info.getCapabilitiesForType(type);
-                    if (capabilities.videoCapabilities != null) {
-                        result.add(capabilities.getVideoCapabilities());
+                    MediaCodecInfo.VideoCapabilities videoCapabilities =
+                            capabilities.getVideoCapabilities();
+                    if (videoCapabilities != null) {
+                        result.add(videoCapabilities);
                     }
                 } catch (IllegalArgumentException ignored) { }
             }
