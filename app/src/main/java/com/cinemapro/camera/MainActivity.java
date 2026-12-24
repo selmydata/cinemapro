@@ -217,6 +217,10 @@ public final class MainActivity extends Activity {
 
     private void chooseResolution() {
         if (!cameraReady()) return;
+        if (camera.isRecording()) {
+            Toast.makeText(this, "Stop recording before changing resolution.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         List<Size> sizes = camera.getSupportedVideoSizes();
         if (sizes.isEmpty()) return;
 
@@ -252,6 +256,10 @@ public final class MainActivity extends Activity {
 
     private void chooseFrameRate() {
         if (!cameraReady() || selectedSize == null) return;
+        if (camera.isRecording()) {
+            Toast.makeText(this, "Stop recording before changing frame rate.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         List<Integer> rates = camera.getSupportedFrameRates(selectedSize);
         if (rates.isEmpty()) {
             Toast.makeText(this, "No frame rates are reported for this video size.",
