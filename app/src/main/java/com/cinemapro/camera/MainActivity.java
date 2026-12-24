@@ -353,7 +353,7 @@ public final class MainActivity extends Activity {
                     recording = true;
                     recordingStartedAtMs = SystemClock.elapsedRealtime();
                     status.setText(getString(R.string.recording));
-                    ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
+                    ((TextView) findViewById(R.id.codec_readout)).setText(getString(R.string.codec_h264));
                     updateRecordButton();
                     uiHandler.removeCallbacks(timecodeTicker);
                     uiHandler.post(timecodeTicker);
@@ -573,7 +573,7 @@ public final class MainActivity extends Activity {
         List<String> options = new ArrayList<>();
         options.add(getString(R.string.auto));
         for (Integer value : values) options.add(String.valueOf(value));
-        pick("ISO", options.toArray(new String[0]), value -> {
+        pick(getString(R.string.iso_title), options.toArray(new String[0]), value -> {
             if (getString(R.string.auto).equals(value)) {
                 iso = getString(R.string.auto);
                 shutter = getString(R.string.auto);
@@ -611,7 +611,7 @@ public final class MainActivity extends Activity {
                 options.add("1/" + denominator);
             }
         }
-        pick("Shutter speed", options.toArray(new String[0]), value -> {
+        pick(getString(R.string.shutter_title), options.toArray(new String[0]), value -> {
             if (getString(R.string.auto).equals(value)) {
                 iso = getString(R.string.auto);
                 shutter = getString(R.string.auto);
@@ -783,7 +783,7 @@ public final class MainActivity extends Activity {
         if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) choices.add(getString(R.string.white_balance_cloudy));
         if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) choices.add(getString(R.string.white_balance_tungsten));
         if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) choices.add(getString(R.string.white_balance_fluorescent));
-        pick("White balance", choices.toArray(new String[0]), value -> {
+        pick(getString(R.string.white_balance_title), choices.toArray(new String[0]), value -> {
             wb = value;
             applyWhiteBalance();
             refresh();
