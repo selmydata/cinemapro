@@ -187,8 +187,8 @@
             android:background="#0D0F11"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp">
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp">
 
             <LinearLayout
                 android:id="@+id/clips_button"
@@ -214,19 +214,12 @@
                     android:letterSpacing="0.04" />
             </LinearLayout>
 
-            <View
-                android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
-                android:background="#33363A" />
-
             <TextView
                 android:id="@+id/empty_clips"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
-                android:paddingStart="10dp"
+                android:paddingStart="8dp"
                 android:text="NO CLIPS RECORDED"
                 android:textColor="#686D73"
                 android:textSize="10sp"
