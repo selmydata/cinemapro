@@ -3,70 +3,517 @@ package com.cinemapro.camera;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
+import android.util.Range;
+import android.util.Size;
 import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.view.SurfaceView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Cinema Pro inspired landscape interface; Camera2 is isolated in CameraController. */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeSet;
+
+/** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
 public final class MainActivity extends Activity {
-    private static final int REQUEST_CAMERA=7;
+    private static final int REQUEST_PERMISSIONS = 7;
+    private static final String PREFS = "cinema_camera_settings";
+    private static final String PREF_VIDEO_SIZE = "video_size";
+    private static final String PREF_FPS = "video_fps";
+
     private CameraController camera;
     private SurfaceView preview;
     private TextView status;
-    private String resolution="4K", iso="AUTO", shutter="1/48", wb="AUTO", fps="24", lens="1×", look="VENICE CS", focus="AF";
-    private boolean previewSurfaceReady;
+    private SharedPreferences preferences;
+    private Size selectedSize;
 
-    @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().setFlags(1024,1024);setContentView(com.cinemapro.camera.R.layout.activity_main);
-        preview=findViewById(R.id.camera_preview);status=findViewById(R.id.status_text);
-        setControl(R.id.resolution_control,"RESOLUTION",resolution,()->pick("Project resolution",new String[]{"4K","2K","Full HD"},v->{resolution=v;refresh();Toast.makeText(this,"Project resolution selected. Recording output is not implemented yet.",Toast.LENGTH_LONG).show();}));
-        setControl(R.id.look_control,"LOOK",look,()->pick("Look",new String[]{"VENICE CS","Warm","Cool","Soft","Monochrome"},v->{look=v;refresh();Toast.makeText(this,"Look selected. Color rendering is not applied in this UI-first build.",Toast.LENGTH_LONG).show();}));
-        setControl(R.id.fps_control,"FPS",fps,()->pick("Frame rate",new String[]{"24","25","30","50","60","120"},v->{fps=v;refresh();Toast.makeText(this,"Project value updated. Preview frame rate is unchanged until MediaCodec recording is added.",Toast.LENGTH_LONG).show();}));
-        setControl(R.id.lens_control,"LENS",lens,()->pick("Camera lens",new String[]{"1×  Main camera"},v->Toast.makeText(this,"Only the selected main camera is available in this build",Toast.LENGTH_SHORT).show()));
-        setControl(R.id.iso_control,"ISO",iso,()->pick("ISO",new String[]{"AUTO","100","200","400","800","1600","3200"},v->{iso=v;applyExposureControls();refresh();}));
-        setControl(R.id.wb_control,"WB",wb,()->pick("White balance",new String[]{"AUTO","DAYLIGHT","CLOUDY","TUNGSTEN","FLUORESCENT"},v->{wb=v;applyWhiteBalance();refresh();}));
-        setControl(R.id.shutter_control,"SHUTTER",shutter,()->pick("Shutter speed",new String[]{"AUTO","1/24","1/48","1/50","1/60","1/120","1/250","1/500"},v->{shutter=v;applyExposureControls();refresh();}));
-        setControl(R.id.focus_control,"FOCUS",focus,()->Toast.makeText(this,"Tap to focus and manual focus controls are not enabled yet",Toast.LENGTH_LONG).show());
-        findViewById(R.id.menu_button).setOnClickListener(v->showMenu());
-        findViewById(R.id.clips_button).setOnClickListener(v->showClips());
-        findViewById(R.id.record_button).setOnClickListener(v->Toast.makeText(this,"MediaCodec recording pipeline is not enabled yet",Toast.LENGTH_LONG).show());
-        findViewById(R.id.grab_button).setOnClickListener(v->Toast.makeText(this,"Frame capture will be available with the recording pipeline",Toast.LENGTH_SHORT).show());
-        preview.getHolder().addCallback(new SurfaceHolder.Callback(){public void surfaceCreated(SurfaceHolder h){previewSurfaceReady=true;openIfReady();}public void surfaceChanged(SurfaceHolder h,int f,int w,int z){}public void surfaceDestroyed(SurfaceHolder h){previewSurfaceReady=false;if(camera!=null)camera.close();}});
-        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},REQUEST_CAMERA);else openIfReady();
+    private String resolution = "AUTO";
+    private String fps = "AUTO";
+    private String iso = "AUTO";
+    private String shutter = "AUTO";
+    private String wb = "AUTO";
+    private String lens = "1×";
+    private String look = "VENICE CS";
+    private String focus = "AF";
+    private boolean previewSurfaceReady;
+    private boolean initializedCameraMode;
+    private boolean recording;
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().setFlags(1024, 1024);
+        setContentView(R.layout.activity_main);
+
+        preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        preview = findViewById(R.id.camera_preview);
+        status = findViewById(R.id.status_text);
+
+        setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
+        setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
+        setControl(R.id.look_control, "LOOK", look, () -> pick("Look",
+                new String[]{"VENICE CS", "Warm", "Cool", "Soft", "Monochrome"},
+                value -> {
+                    look = value;
+                    refresh();
+                    Toast.makeText(this,
+                            "Look selection is currently a project label; camera color rendering is not implemented.",
+                            Toast.LENGTH_LONG).show();
+                }));
+        setControl(R.id.lens_control, "LENS", lens, () -> Toast.makeText(this,
+                "Additional physical camera switching is not available yet.",
+                Toast.LENGTH_LONG).show());
+        setControl(R.id.iso_control, "ISO", iso, this::chooseIso);
+        setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
+        setControl(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
+        setControl(R.id.focus_control, "FOCUS", focus, () -> Toast.makeText(this,
+                "Manual focus controls are not implemented yet.",
+                Toast.LENGTH_LONG).show());
+
+        findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
+        findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
+        findViewById(R.id.record_button).setOnClickListener(v -> toggleRecording());
+        findViewById(R.id.grab_button).setOnClickListener(v -> Toast.makeText(this,
+                "Frame grab is not implemented yet.", Toast.LENGTH_SHORT).show());
+
+        preview.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(SurfaceHolder holder) {
+                previewSurfaceReady = true;
+                openIfReady();
+            }
+            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { }
+            @Override public void surfaceDestroyed(SurfaceHolder holder) {
+                previewSurfaceReady = false;
+                if (camera != null) {
+                    camera.close();
+                    camera = null;
+                }
+                recording = false;
+                updateRecordButton();
+            }
+        });
+
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO},
+                    REQUEST_PERMISSIONS);
+        } else {
+            openIfReady();
+        }
         refresh();
     }
-    private void setControl(int id,String title,String value,Runnable action){LinearLayout item=findViewById(id);((TextView)item.findViewById(R.id.control_label)).setText(title);((TextView)item.findViewById(R.id.control_value)).setText(value);item.setOnClickListener(v->action.run());}
-    private void update(int id,String value){((TextView)((LinearLayout)findViewById(id)).findViewById(R.id.control_value)).setText(value);}
-    private void refresh(){update(R.id.resolution_control,resolution);update(R.id.look_control,look);update(R.id.fps_control,fps);update(R.id.lens_control,lens);update(R.id.iso_control,iso);update(R.id.wb_control,wb);update(R.id.shutter_control,shutter);update(R.id.focus_control,focus);}
-    private void pick(String title,String[] choices,java.util.function.Consumer<String> result){new AlertDialog.Builder(this).setTitle(title).setItems(choices,(d,which)->result.accept(choices[which])).show();}
-    private void openIfReady(){if(!previewSurfaceReady||checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return;camera=new CameraController(this);camera.open(preview.getHolder().getSurface(),new CameraController.Listener(){public void onReady(){runOnUiThread(()->{status.setText("CAMERA READY");applyExposureControls();applyWhiteBalance();});}public void onError(String message){runOnUiThread(()->status.setText("CAMERA ERROR"));}});}
-    private void applyExposureControls(){
-        if(camera==null)return;
-        boolean autoIso=iso.equals("AUTO"), autoShutter=shutter.equals("AUTO");
-        if(autoIso&&autoShutter){camera.setManualIso(false,400);camera.setManualExposure(false,1_000_000_000L/48);return;}
-        if(autoIso||autoShutter){unsupported("Camera2 manual exposure needs ISO and shutter set together on this device");return;}
-        int isoValue=Integer.parseInt(iso);
-        long denominator=Long.parseLong(shutter.substring(shutter.indexOf('/')+1));
-        long exposureValue=1_000_000_000L/denominator;
-        if(!camera.supportsManualIso()||!camera.supportsManualExposure()){unsupported("Manual ISO and shutter are not both supported by this camera");return;}
-        android.util.Range<Integer> isoLimits=camera.isoRange();
-        android.util.Range<Long> exposureLimits=camera.exposureRange();
-        if(isoValue<isoLimits.getLower()||isoValue>isoLimits.getUpper()){unsupported("ISO "+isoValue+" is outside this camera range");return;}
-        if(exposureValue<exposureLimits.getLower()||exposureValue>exposureLimits.getUpper()){unsupported("Shutter "+shutter+" is outside this camera range");return;}
-        camera.setManualIso(true,isoValue);camera.setManualExposure(true,exposureValue);
+
+    private void setControl(int id, String title, String value, Runnable action) {
+        LinearLayout item = findViewById(id);
+        ((TextView) item.findViewById(R.id.control_label)).setText(title);
+        ((TextView) item.findViewById(R.id.control_value)).setText(value);
+        item.setOnClickListener(v -> action.run());
     }
-    private void applyWhiteBalance(){if(camera==null)return;int mode;switch(wb){case "DAYLIGHT":mode=CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT;break;case "CLOUDY":mode=CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT;break;case "TUNGSTEN":mode=CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT;break;case "FLUORESCENT":mode=CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT;break;default:mode=CaptureRequest.CONTROL_AWB_MODE_AUTO;}int[] supported=camera.supportedAwbModes();for(int candidate:supported)if(candidate==mode){camera.setWhiteBalanceMode(mode);return;}wb="AUTO";camera.setWhiteBalanceMode(CaptureRequest.CONTROL_AWB_MODE_AUTO);unsupported("White balance preset");}
-    private void unsupported(String feature){status.setText("UNSUPPORTED");Toast.makeText(this,feature+" is not supported by this camera",Toast.LENGTH_LONG).show();}
-    private void showMenu(){pick("Cinema Pro",new String[]{"Project settings","Open project","Cinema library","Dynamic range","Frame lines","Grid lines","Level","Audio settings","Tips"},v->{if(v.equals("Open project"))showProject();else if(v.equals("Frame lines")){View lines=findViewById(R.id.frame_lines);lines.setVisibility(lines.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}else Toast.makeText(this,v+" settings",Toast.LENGTH_SHORT).show();});}
-    private void showProject(){new AlertDialog.Builder(this).setTitle("Project 01").setItems(new String[]{"New project","Open project","Resolution  ·  "+resolution,"Frame rate  ·  "+fps},(d,i)->{if(i==0)Toast.makeText(this,"Project persistence is not implemented yet",Toast.LENGTH_SHORT).show();else if(i==2)pick("Resolution",new String[]{"4K","2K","Full HD"},v->{resolution=v;refresh();Toast.makeText(this,"Project resolution selected. Recording output is not implemented yet.",Toast.LENGTH_LONG).show();});else if(i==3)pick("Project frame rate",new String[]{"24","25","30","50","60"},v->{fps=v;refresh();Toast.makeText(this,"Project value updated. Capture frame rate is not implemented yet.",Toast.LENGTH_LONG).show();});}).show();}
-    private void showClips(){new AlertDialog.Builder(this).setTitle("All files").setMessage("No clips have been recorded yet.").setPositiveButton("OK",null).show();}
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==REQUEST_CAMERA&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)openIfReady();else status.setText("CAMERA PERMISSION REQUIRED");}
-    @Override protected void onResume(){super.onResume();if(previewSurfaceReady&&camera==null)openIfReady();}
-    @Override protected void onPause(){if(camera!=null){camera.close();camera=null;}super.onPause();}
+
+    private void update(int id, String value) {
+        ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).setText(value);
+    }
+
+    private void refresh() {
+        update(R.id.resolution_control, resolution);
+        update(R.id.fps_control, fps);
+        update(R.id.look_control, look);
+        update(R.id.lens_control, lens);
+        update(R.id.iso_control, iso);
+        update(R.id.wb_control, wb);
+        update(R.id.shutter_control, shutter);
+        update(R.id.focus_control, focus);
+    }
+
+    private void openIfReady() {
+        if (!previewSurfaceReady || camera != null
+                || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
+
+        camera = new CameraController(this);
+        camera.open(preview.getHolder().getSurface(), new CameraController.Listener() {
+            @Override public void onReady() {
+                runOnUiThread(() -> {
+                    status.setText("CAMERA READY");
+                    if (!initializedCameraMode) {
+                        configureInitialVideoMode();
+                        initializedCameraMode = true;
+                    }
+                    applyExposureControls();
+                    applyWhiteBalance();
+                });
+            }
+
+            @Override public void onError(String message) {
+                runOnUiThread(() -> {
+                    status.setText("CAMERA ERROR");
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                });
+            }
+
+            @Override public void onRecordingStarted() {
+                runOnUiThread(() -> {
+                    recording = true;
+                    status.setText("RECORDING");
+                    updateRecordButton();
+                });
+            }
+
+            @Override public void onRecordingStopped(String savedLocation) {
+                runOnUiThread(() -> {
+                    recording = false;
+                    status.setText("CAMERA READY");
+                    updateRecordButton();
+                    if (savedLocation != null) {
+                        Toast.makeText(MainActivity.this, "Video saved: " + savedLocation,
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(MainActivity.this, "Recording was not saved.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void configureInitialVideoMode() {
+        List<Size> sizes = camera.getSupportedVideoSizes();
+        if (sizes.isEmpty()) {
+            resolution = "N/A";
+            fps = "N/A";
+            status.setText("NO VIDEO OUTPUT");
+            refresh();
+            Toast.makeText(this, "Camera2 did not advertise a MediaRecorder output size.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        // A saved user selection wins only if this camera still advertises it.
+        String savedSize = preferences.getString(PREF_VIDEO_SIZE, null);
+        Size candidate = camera.findVideoSize(savedSize);
+        if (candidate == null) candidate = camera.getDefaultVideoSize();
+        selectedSize = candidate;
+
+        List<Integer> supportedRates = camera.getSupportedFrameRates(selectedSize);
+        int savedFps = preferences.getInt(PREF_FPS, -1);
+        int chosenFps = supportedRates.contains(savedFps)
+                ? savedFps : camera.getMaxFrameRate(selectedSize);
+
+        if (chosenFps <= 0 || !camera.setVideoMode(selectedSize, chosenFps)) {
+            status.setText("UNSUPPORTED VIDEO MODE");
+            Toast.makeText(this, "No compatible Camera2 video frame-rate mode was found.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        resolution = CameraController.formatSize(selectedSize);
+        fps = String.valueOf(chosenFps);
+        persistVideoMode();
+        refresh();
+    }
+
+    private void chooseResolution() {
+        if (!cameraReady()) return;
+        List<Size> sizes = camera.getSupportedVideoSizes();
+        if (sizes.isEmpty()) return;
+
+        String[] labels = new String[sizes.size()];
+        int selectedIndex = 0;
+        for (int i = 0; i < sizes.size(); i++) {
+            labels[i] = CameraController.formatSize(sizes.get(i));
+            if (sizes.get(i).equals(selectedSize)) selectedIndex = i;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Supported video resolution")
+                .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
+                    Size nextSize = sizes.get(which);
+                    List<Integer> rates = camera.getSupportedFrameRates(nextSize);
+                    int nextFps = rates.contains(parseFps())
+                            ? parseFps() : camera.getMaxFrameRate(nextSize);
+                    if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
+                        Toast.makeText(this, "That resolution has no usable frame-rate mode.",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        selectedSize = nextSize;
+                        resolution = CameraController.formatSize(nextSize);
+                        fps = String.valueOf(nextFps);
+                        persistVideoMode();
+                        refresh();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void chooseFrameRate() {
+        if (!cameraReady() || selectedSize == null) return;
+        List<Integer> rates = camera.getSupportedFrameRates(selectedSize);
+        if (rates.isEmpty()) {
+            Toast.makeText(this, "No frame rates are reported for this video size.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] labels = new String[rates.size()];
+        int selectedIndex = 0;
+        for (int i = 0; i < rates.size(); i++) {
+            labels[i] = rates.get(i) + " FPS";
+            if (rates.get(i) == parseFps()) selectedIndex = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Supported frame rates")
+                .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
+                    int nextFps = rates.get(which);
+                    if (camera.setVideoMode(selectedSize, nextFps)) {
+                        fps = String.valueOf(nextFps);
+                        persistVideoMode();
+                        refresh();
+                    } else {
+                        Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private int parseFps() {
+        try { return Integer.parseInt(fps); } catch (Exception ignored) { return -1; }
+    }
+
+    private void persistVideoMode() {
+        preferences.edit()
+                .putString(PREF_VIDEO_SIZE, resolution)
+                .putInt(PREF_FPS, parseFps())
+                .apply();
+    }
+
+    private void chooseIso() {
+        if (!cameraReady() || !camera.supportsManualIso()) {
+            unsupported("Manual ISO");
+            return;
+        }
+        Range<Integer> range = camera.isoRange();
+        TreeSet<Integer> values = new TreeSet<>();
+        int[] candidates = new int[]{50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
+                500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400,
+                8000, 10000, 12800, 16000, 20000, 25600};
+        for (int value : candidates) if (value >= range.getLower() && value <= range.getUpper()) values.add(value);
+        values.add(range.getLower());
+        values.add(range.getUpper());
+        List<String> options = new ArrayList<>();
+        options.add("AUTO");
+        for (Integer value : values) options.add(String.valueOf(value));
+        pick("ISO", options.toArray(new String[0]), value -> {
+            iso = value;
+            applyExposureControls();
+            refresh();
+        });
+    }
+
+    private void chooseShutter() {
+        if (!cameraReady() || !camera.supportsManualExposure()) {
+            unsupported("Manual shutter");
+            return;
+        }
+        Range<Long> range = camera.exposureRange();
+        int[] denominators = new int[]{15, 24, 25, 30, 48, 50, 60, 80, 100, 120,
+                160, 200, 240, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
+                2000, 2500, 3200, 4000, 5000, 6400, 8000};
+        List<String> options = new ArrayList<>();
+        options.add("AUTO");
+        for (int denominator : denominators) {
+            long exposureNs = 1_000_000_000L / denominator;
+            if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()) {
+                options.add("1/" + denominator);
+            }
+        }
+        pick("Shutter speed", options.toArray(new String[0]), value -> {
+            shutter = value;
+            applyExposureControls();
+            refresh();
+        });
+    }
+
+    private void chooseWhiteBalance() {
+        if (!cameraReady()) return;
+        int[] modes = camera.supportedAwbModes();
+        List<String> choices = new ArrayList<>();
+        choices.add("AUTO");
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) choices.add("DAYLIGHT");
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) choices.add("CLOUDY");
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) choices.add("TUNGSTEN");
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) choices.add("FLUORESCENT");
+        pick("White balance", choices.toArray(new String[0]), value -> {
+            wb = value;
+            applyWhiteBalance();
+            refresh();
+        });
+    }
+
+    private boolean contains(int[] values, int target) {
+        for (int value : values) if (value == target) return true;
+        return false;
+    }
+
+    private void applyExposureControls() {
+        if (camera == null) return;
+        boolean autoIso = "AUTO".equals(iso);
+        boolean autoShutter = "AUTO".equals(shutter);
+        if (autoIso && autoShutter) {
+            camera.setManualIso(false, 400);
+            camera.setManualExposure(false, 1_000_000_000L / Math.max(1, parseFps()));
+            return;
+        }
+        if (autoIso || autoShutter) {
+            status.setText("SET ISO + SHUTTER");
+            Toast.makeText(this, "Set both ISO and shutter to use manual exposure.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        int isoValue;
+        long exposureValue;
+        try {
+            isoValue = Integer.parseInt(iso);
+            int denominator = Integer.parseInt(shutter.substring(shutter.indexOf('/') + 1));
+            exposureValue = 1_000_000_000L / denominator;
+        } catch (Exception e) {
+            return;
+        }
+
+        if (!camera.supportsManualIso() || !camera.supportsManualExposure()) {
+            unsupported("Manual exposure");
+            return;
+        }
+        Range<Integer> isoLimits = camera.isoRange();
+        Range<Long> exposureLimits = camera.exposureRange();
+        if (isoValue < isoLimits.getLower() || isoValue > isoLimits.getUpper()
+                || exposureValue < exposureLimits.getLower() || exposureValue > exposureLimits.getUpper()) {
+            unsupported("Selected exposure");
+            return;
+        }
+        camera.setManualIso(true, isoValue);
+        camera.setManualExposure(true, exposureValue);
+        status.setText("MANUAL EXPOSURE");
+    }
+
+    private void applyWhiteBalance() {
+        if (camera == null) return;
+        int mode;
+        switch (wb) {
+            case "DAYLIGHT": mode = CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT; break;
+            case "CLOUDY": mode = CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT; break;
+            case "TUNGSTEN": mode = CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT; break;
+            case "FLUORESCENT": mode = CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT; break;
+            default: mode = CaptureRequest.CONTROL_AWB_MODE_AUTO;
+        }
+        if (contains(camera.supportedAwbModes(), mode)) {
+            camera.setWhiteBalanceMode(mode);
+        } else {
+            wb = "AUTO";
+            camera.setWhiteBalanceMode(CaptureRequest.CONTROL_AWB_MODE_AUTO);
+        }
+    }
+
+    private boolean cameraReady() {
+        if (camera == null || selectedSize == null) {
+            Toast.makeText(this, "Camera is still initializing.", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        return true;
+    }
+
+    private void toggleRecording() {
+        if (!cameraReady()) return;
+        if (camera.isRecording()) {
+            status.setText("SAVING VIDEO");
+            camera.stopRecording();
+        } else {
+            status.setText("PREPARING RECORDING");
+            camera.startRecording();
+        }
+    }
+
+    private void updateRecordButton() {
+        TextView button = findViewById(R.id.record_button);
+        button.setText(recording ? "STOP" : "REC");
+        button.setContentDescription(recording ? "Stop recording" : "Start recording");
+    }
+
+    private void pick(String title, String[] choices, java.util.function.Consumer<String> result) {
+        new AlertDialog.Builder(this).setTitle(title)
+                .setItems(choices, (dialog, which) -> result.accept(choices[which])).show();
+    }
+
+    private void unsupported(String feature) {
+        status.setText("UNSUPPORTED");
+        Toast.makeText(this, feature + " is not supported by this camera.",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void showMenu() {
+        pick("Cinema Pro", new String[]{"Project settings", "Open project", "Cinema library",
+                "Dynamic range", "Frame lines", "Grid lines", "Level", "Audio settings", "Tips"},
+                value -> {
+                    if ("Open project".equals(value)) showProject();
+                    else if ("Frame lines".equals(value)) {
+                        View lines = findViewById(R.id.frame_lines);
+                        lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                    } else {
+                        Toast.makeText(this, value + " settings are not implemented yet.",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+    }
+
+    private void showProject() {
+        new AlertDialog.Builder(this).setTitle("Project 01")
+                .setItems(new String[]{"New project", "Open project",
+                        "Resolution · " + resolution, "Frame rate · " + fps}, (dialog, which) -> {
+                    if (which == 0) {
+                        Toast.makeText(this, "Project persistence is not implemented yet.",
+                                Toast.LENGTH_SHORT).show();
+                    } else if (which == 2) {
+                        chooseResolution();
+                    } else if (which == 3) {
+                        chooseFrameRate();
+                    }
+                }).show();
+    }
+
+    private void showClips() {
+        new AlertDialog.Builder(this).setTitle("All files")
+                .setMessage("Video recordings are saved in Movies/CinemaPro.")
+                .setPositiveButton("OK", null).show();
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == REQUEST_PERMISSIONS && results.length > 0
+                && results[0] == PackageManager.PERMISSION_GRANTED) {
+            openIfReady();
+        } else if (request == REQUEST_PERMISSIONS) {
+            status.setText("CAMERA PERMISSION REQUIRED");
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (previewSurfaceReady && camera == null) openIfReady();
+    }
+
+    @Override protected void onPause() {
+        if (camera != null) {
+            camera.close();
+            camera = null;
+        }
+        recording = false;
+        super.onPause();
+    }
 }
