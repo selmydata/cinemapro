@@ -185,6 +185,7 @@
         <!-- The clip strip stays empty until real captured clips exist. -->
         <LinearLayout
             android:id="@+id/clip_tray"
+            android:minHeight="48dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1.05"
@@ -196,6 +197,7 @@
 
             <LinearLayout
                 android:id="@+id/clips_button"
+                android:minHeight="48dp"
                 android:layout_width="78dp"
                 android:layout_height="match_parent"
                 android:gravity="center"
