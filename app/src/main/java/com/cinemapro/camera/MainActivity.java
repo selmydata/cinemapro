@@ -163,6 +163,96 @@ public final class MainActivity extends Activity {
         update(R.id.focus_control, focus);
     }
 
+    private void requestStartupPermissions() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
+            return;
+        }
+        if (Build.VERSION.SDK_INT <= 32
+                && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                    REQUEST_STORAGE_PERMISSION);
+        }
+        openIfReady();
+    }
+
+    private boolean canReadCinemaMedia() {
+        return Build.VERSION.SDK_INT >= 29
+                || checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void beginRecording() {
+        if (!audioEnabled) {
+            camera.startRecording(false);
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            camera.startRecording(true);
+        } else {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},
+                    REQUEST_AUDIO_PERMISSION);
+        }
+    }
+
+    private void promptSilentRecording() {
+        new AlertDialog.Builder(this)
+                .setTitle("Microphone permission denied")
+                .setMessage("This video will not contain audio. Record video without audio?")
+                .setPositiveButton("Record without audio", (dialog, which) -> camera.startRecording(false))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void updateReadouts() {
+        TextView timecode = findViewById(R.id.timecode_text);
+        if (timecode != null) {
+            long elapsedMs = recording ? SystemClock.elapsedRealtime() - recordingStartedAtMs : 0L;
+            int selectedFps = Math.max(1, parseFps());
+            long totalFrames = elapsedMs * selectedFps / 1000L;
+            long totalSeconds = totalFrames / selectedFps;
+            int frames = (int) (totalFrames % selectedFps);
+            long hours = totalSeconds / 3600L;
+            long minutes = (totalSeconds / 60L) % 60L;
+            long seconds = totalSeconds % 60L;
+            timecode.setText(String.format(Locale.US, "%02d:%02d:%02d:%02d",
+                    hours, minutes, seconds, frames));
+        }
+
+        TextView hdr = findViewById(R.id.hdr_readout);
+        if (hdr != null) hdr.setText("HDR OFF");
+
+        TextView codec = findViewById(R.id.codec_readout);
+        if (codec != null) codec.setText("H.264");
+
+        TextView batteryText = findViewById(R.id.battery_readout);
+        if (batteryText != null) {
+            Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery != null) {
+                int level = battery.getIntExtra("level", -1);
+                int scale = battery.getIntExtra("scale", 100);
+                batteryText.setText(level >= 0 && scale > 0
+                        ? "BAT " + (level * 100 / scale) + "%" : "BAT --");
+            } else {
+                batteryText.setText("BAT --");
+            }
+        }
+
+        TextView memory = findViewById(R.id.memory_readout);
+        if (memory != null) {
+            Runtime runtime = Runtime.getRuntime();
+            long usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
+            memory.setText("APP " + usedMb + "MB");
+        }
+
+        TextView clipNumber = findViewById(R.id.clip_number);
+        if (clipNumber != null && canReadCinemaMedia()) {
+            int videos = 0;
+            for (MediaItem item : queryCinemaMedia()) if (item.video) videos++;
+            clipNumber.setText(String.format(Locale.US, "%03d", videos + 1));
+        }
+    }
+
     private void openIfReady() {
         if (!previewSurfaceReady || camera != null
                 || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
@@ -673,8 +763,8 @@ public final class MainActivity extends Activity {
             status.setText("SAVING VIDEO");
             camera.stopRecording();
         } else {
-            status.setText("PREPARING RECORDING");
-            camera.startRecording();
+            status.setText(audioEnabled ? "CHECKING MICROPHONE" : "PREPARING RECORDING");
+            beginRecording();
         }
     }
 
@@ -742,6 +832,11 @@ public final class MainActivity extends Activity {
     }
 
     private void showClips() {
+        if (!canReadCinemaMedia()) {
+            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                    REQUEST_STORAGE_PERMISSION);
+            return;
+        }
         List<MediaItem> items = queryCinemaMedia();
         if (items.isEmpty()) {
             new AlertDialog.Builder(this)
@@ -832,6 +927,10 @@ public final class MainActivity extends Activity {
     private void refreshClipSummary() {
         TextView summary = findViewById(R.id.empty_clips);
         if (summary == null) return;
+        if (!canReadCinemaMedia()) {
+            summary.setText("STORAGE PERMISSION REQUIRED");
+            return;
+        }
         List<MediaItem> items = queryCinemaMedia();
         summary.setText(items.isEmpty() ? "NO CLIPS RECORDED"
                 : items.size() + " FILES  ·  TAP ALL FILES");
@@ -839,25 +938,52 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request == REQUEST_PERMISSIONS && results.length > 0
-                && results[0] == PackageManager.PERMISSION_GRANTED) {
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (request == REQUEST_CAMERA_PERMISSION) {
+            if (granted) {
+                requestStartupPermissions();
+            } else {
+                status.setText("CAMERA PERMISSION REQUIRED");
+                Toast.makeText(this, "Camera permission is required to use Cinema Pro.",
+                        Toast.LENGTH_LONG).show();
+            }
+        } else if (request == REQUEST_STORAGE_PERMISSION) {
+            if (!granted) {
+                Toast.makeText(this, "Storage permission is needed to list saved files on Android 8–9.",
+                        Toast.LENGTH_LONG).show();
+            }
+            refreshClipSummary();
             openIfReady();
-        } else if (request == REQUEST_PERMISSIONS) {
-            status.setText("CAMERA PERMISSION REQUIRED");
+        } else if (request == REQUEST_AUDIO_PERMISSION) {
+            if (granted) {
+                camera.startRecording(true);
+            } else {
+                promptSilentRecording();
+            }
         }
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (previewSurfaceReady && camera == null) openIfReady();
+        requestStartupPermissions();
+        updateReadouts();
+        refreshClipSummary();
     }
 
     @Override protected void onPause() {
+        uiHandler.removeCallbacks(timecodeTicker);
         if (camera != null) {
             camera.close();
             camera = null;
         }
         recording = false;
+        updateRecordButton();
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        uiHandler.removeCallbacks(timecodeTicker);
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        super.onDestroy();
     }
 }
