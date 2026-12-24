@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
@@ -11,10 +12,14 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.Image;
+import android.media.ImageReader;
 import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.util.Range;
@@ -24,6 +29,8 @@ import android.view.WindowManager;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -41,6 +48,8 @@ public final class CameraController {
         void onError(String message);
         void onRecordingStarted();
         void onRecordingStopped(String savedLocation);
+        void onImageCaptured(String savedLocation);
+        void onImageCaptureError(String message);
     }
 
     private final Context context;
@@ -53,6 +62,12 @@ public final class CameraController {
     private String cameraId;
     private Surface previewSurface;
     private Listener listener;
+    private ImageReader imageReader;
+    private HandlerThread imageThread;
+    private Handler imageHandler;
+    private Uri imageOutputUri;
+    private File imageOutputFile;
+    private boolean imageCaptureInFlight;
 
     private Size selectedSize;
     private int selectedFps = 30;
@@ -86,6 +101,10 @@ public final class CameraController {
             cameraId = findBackCamera();
             characteristics = manager.getCameraCharacteristics(cameraId);
             streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            imageThread = new HandlerThread("CinemaProImageCapture");
+            imageThread.start();
+            imageHandler = new Handler(imageThread.getLooper());
+            createImageReader();
             selectedSize = getDefaultVideoSize();
             if (selectedSize != null) {
                 selectedFps = getMaxFrameRate(selectedSize);
@@ -263,8 +282,11 @@ public final class CameraController {
         try {
             CaptureRequest.Builder previewRequest = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             previewRequest.addTarget(previewSurface);
+            List<Surface> outputs = new ArrayList<>();
+            outputs.add(previewSurface);
+            if (imageReader != null) outputs.add(imageReader.getSurface());
             applySettings(previewRequest);
-            device.createCaptureSession(Collections.singletonList(previewSurface), new CameraCaptureSession.StateCallback() {
+            device.createCaptureSession(outputs, new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession configured) {
                     if (device == null) {
                         configured.close();
@@ -328,6 +350,175 @@ public final class CameraController {
         } catch (Exception e) {
             notifyError("Camera rejected settings: " + e.getMessage());
         }
+    }
+
+    private void createImageReader() {
+        if (streamMap == null) return;
+        Size[] jpegSizes = streamMap.getOutputSizes(ImageFormat.JPEG);
+        if (jpegSizes == null || jpegSizes.length == 0) return;
+
+        Size reference = getDefaultVideoSize();
+        Size chosen = jpegSizes[0];
+        if (reference != null) {
+            double targetRatio = (double) reference.getWidth() / reference.getHeight();
+            double bestRatioDelta = Double.MAX_VALUE;
+            long targetArea = (long) reference.getWidth() * reference.getHeight();
+            long bestAreaDelta = Long.MAX_VALUE;
+            for (Size candidate : jpegSizes) {
+                double ratio = (double) candidate.getWidth() / candidate.getHeight();
+                double ratioDelta = Math.abs(ratio - targetRatio);
+                long area = (long) candidate.getWidth() * candidate.getHeight();
+                long areaDelta = Math.abs(area - targetArea);
+                if (ratioDelta < bestRatioDelta
+                        || (Math.abs(ratioDelta - bestRatioDelta) < 0.0001 && areaDelta < bestAreaDelta)) {
+                    chosen = candidate;
+                    bestRatioDelta = ratioDelta;
+                    bestAreaDelta = areaDelta;
+                }
+            }
+        }
+
+        imageReader = ImageReader.newInstance(chosen.getWidth(), chosen.getHeight(),
+                ImageFormat.JPEG, 2);
+        imageReader.setOnImageAvailableListener(this::onImageAvailable, imageHandler);
+    }
+
+    public void captureStill() {
+        if (device == null || session == null || imageReader == null || imageCaptureInFlight
+                || recording || recordingStarting) {
+            notifyImageError("Frame grab is unavailable while the camera is busy.");
+            return;
+        }
+        try {
+            createImageOutputTarget();
+            CaptureRequest.Builder still = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            still.addTarget(imageReader.getSurface());
+            applySettings(still);
+            still.set(CaptureRequest.JPEG_ORIENTATION, getOutputOrientation());
+
+            int[] afModes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+            if (afModes != null) {
+                for (int mode : afModes) {
+                    if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) {
+                        still.set(CaptureRequest.CONTROL_AF_MODE, mode);
+                        break;
+                    }
+                }
+            }
+
+            imageCaptureInFlight = true;
+            session.capture(still.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureCompleted(CameraCaptureSession activeSession,
+                        CaptureRequest request, android.hardware.camera2.TotalCaptureResult result) {
+                    restorePreviewRequest();
+                }
+
+                @Override public void onCaptureFailed(CameraCaptureSession activeSession,
+                        CaptureRequest request, android.hardware.camera2.CaptureFailure failure) {
+                    failImageCapture("Camera could not capture the frame.");
+                    restorePreviewRequest();
+                }
+            }, imageHandler);
+        } catch (Exception e) {
+            failImageCapture("Frame grab failed: " + e.getMessage());
+        }
+    }
+
+    private void restorePreviewRequest() {
+        if (session == null || request == null) return;
+        try {
+            applySettings(request);
+            session.setRepeatingRequest(request.build(), null, imageHandler);
+        } catch (Exception e) {
+            notifyError("Could not restore camera preview: " + e.getMessage());
+        }
+    }
+
+    private void createImageOutputTarget() throws IOException {
+        String fileName = "CinemaPro_Grab_" +
+                new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".jpg";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/CinemaPro");
+            values.put(MediaStore.Images.Media.IS_PENDING, 1);
+            imageOutputUri = context.getContentResolver().insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (imageOutputUri == null) throw new IOException("Could not create image in MediaStore");
+        } else {
+            File directory = new File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+                    "CinemaPro");
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw new IOException("Could not create Pictures directory");
+            }
+            imageOutputFile = new File(directory, fileName);
+        }
+    }
+
+    private void onImageAvailable(ImageReader reader) {
+        Image image = null;
+        try {
+            image = reader.acquireNextImage();
+            if (image == null) return;
+            ByteBuffer buffer = image.getPlanes()[0].getBuffer();
+            byte[] bytes = new byte[buffer.remaining()];
+            buffer.get(bytes);
+            saveCapturedImage(bytes);
+        } catch (Exception e) {
+            failImageCapture("Could not save frame grab: " + e.getMessage());
+        } finally {
+            if (image != null) image.close();
+        }
+    }
+
+    private void saveCapturedImage(byte[] bytes) throws IOException {
+        String location;
+        if (imageOutputUri != null) {
+            try (OutputStream output = context.getContentResolver().openOutputStream(imageOutputUri, "w")) {
+                if (output == null) throw new IOException("Could not open image output");
+                output.write(bytes);
+                output.flush();
+            }
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            context.getContentResolver().update(imageOutputUri, values, null, null);
+            location = imageOutputUri.toString();
+        } else if (imageOutputFile != null) {
+            try (OutputStream output = new java.io.FileOutputStream(imageOutputFile)) {
+                output.write(bytes);
+                output.flush();
+            }
+            android.media.MediaScannerConnection.scanFile(context,
+                    new String[]{imageOutputFile.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
+            location = imageOutputFile.getAbsolutePath();
+        } else {
+            throw new IOException("Image output was not initialized");
+        }
+
+        imageCaptureInFlight = false;
+        imageOutputUri = null;
+        imageOutputFile = null;
+        if (listener != null) listener.onImageCaptured(location);
+    }
+
+    private void failImageCapture(String message) {
+        imageCaptureInFlight = false;
+        if (imageOutputUri != null) {
+            try { context.getContentResolver().delete(imageOutputUri, null, null); } catch (Exception ignored) { }
+        }
+        if (imageOutputFile != null) {
+            //noinspection ResultOfMethodCallIgnored
+            imageOutputFile.delete();
+        }
+        imageOutputUri = null;
+        imageOutputFile = null;
+        notifyImageError(message);
+    }
+
+    private void notifyImageError(String message) {
+        if (listener != null) listener.onImageCaptureError(message);
     }
 
     public void startRecording() {
@@ -534,6 +725,16 @@ public final class CameraController {
             device = null;
         }
         request = null;
+        if (imageReader != null) {
+            imageReader.close();
+            imageReader = null;
+        }
+        if (imageThread != null) {
+            imageThread.quitSafely();
+            imageThread = null;
+            imageHandler = null;
+        }
+        if (imageCaptureInFlight) failImageCapture("Frame grab cancelled.");
     }
 
     private void notifyError(String message) {
