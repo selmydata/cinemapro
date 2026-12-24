@@ -290,7 +290,13 @@ public final class CameraController {
             openSelectedDevice();
             return true;
         } catch (Exception e) {
-            restoreFailedCameraSwitch(previous, "Could not switch camera: " + e.getMessage());
+            String message = "Could not switch camera: " + e.getMessage();
+            if (switchingCamera) {
+                restoreFailedCameraSwitch(previous, message);
+            } else {
+                restoreCameraState(previous);
+                notifyError(message);
+            }
             return false;
         }
     }
@@ -633,10 +639,20 @@ public final class CameraController {
                     session = configured;
                     request = previewRequest;
                     applyCurrentRequest();
+                    if (switchingCamera) {
+                        switchingCamera = false;
+                        rollbackCameraState = null;
+                    }
                     if (listener != null) listener.onReady();
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession failed) {
-                    notifyError("Camera preview configuration failed");
+                    failed.close();
+                    session = null;
+                    if (switchingCamera) {
+                        handleCameraOpenFailure("Camera preview configuration failed");
+                    } else {
+                        notifyError("Camera preview configuration failed");
+                    }
                 }
             }, null);
         } catch (Exception e) {
