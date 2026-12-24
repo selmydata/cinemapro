@@ -425,6 +425,7 @@ public final class CameraController {
     public Size getSelectedVideoSize() { return selectedSize; }
     public int getSelectedFrameRate() { return selectedFps; }
     public boolean isRecording() { return recording || recordingStarting; }
+    public boolean isCaptureSessionReady() { return device != null && session != null; }
 
     public boolean supportsManualIso() {
         return characteristics != null && characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) != null;
