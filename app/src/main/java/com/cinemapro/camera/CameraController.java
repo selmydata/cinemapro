@@ -127,24 +127,104 @@ public final class CameraController {
                 selectedFps = getMaxFrameRate(selectedSize);
                 selectedFpsRange = findFrameRateRange(selectedSize, selectedFps);
             }
-            manager.openCamera(cameraId, new CameraDevice.StateCallback() {
-                @Override public void onOpened(CameraDevice camera) {
-                    device = camera;
-                    startPreview();
-                }
-                @Override public void onDisconnected(CameraDevice camera) {
-                    camera.close();
-                    device = null;
-                    notifyError("Camera disconnected");
-                }
-                @Override public void onError(CameraDevice camera, int error) {
-                    camera.close();
-                    device = null;
-                    notifyError("Camera2 error: " + error);
-                }
-            }, null);
+            openSelectedDevice();
         } catch (Exception e) {
             callback.onError("Camera unavailable: " + e.getMessage());
+        }
+    }
+
+    private void openSelectedDevice() throws CameraAccessException {
+        manager.openCamera(cameraId, new CameraDevice.StateCallback() {
+            @Override public void onOpened(CameraDevice camera) {
+                if (closing) {
+                    camera.close();
+                    return;
+                }
+                device = camera;
+                startPreview();
+            }
+            @Override public void onDisconnected(CameraDevice camera) {
+                camera.close();
+                device = null;
+                notifyError("Camera disconnected");
+            }
+            @Override public void onError(CameraDevice camera, int error) {
+                camera.close();
+                device = null;
+                notifyError("Camera2 error: " + error);
+            }
+        }, null);
+    }
+
+    public List<String> getAvailableLensIds() {
+        try {
+            return new ArrayList<>(Arrays.asList(manager.getCameraIdList()));
+        } catch (CameraAccessException e) {
+            return Collections.emptyList();
+        }
+    }
+
+    public String getCurrentLensLabel() {
+        return getLensLabel(cameraId);
+    }
+
+    public String getLensLabel(String id) {
+        if (id == null) return "N/A";
+        try {
+            CameraCharacteristics c = manager.getCameraCharacteristics(id);
+            Integer facing = c.get(CameraCharacteristics.LENS_FACING);
+            String side = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT
+                    ? "FRONT" : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
+                    ? "EXTERNAL" : "BACK";
+            float[] focalLengths = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+            if (focalLengths != null && focalLengths.length > 0) {
+                return side + " · " + String.format(Locale.US, "%.1fmm", focalLengths[0]);
+            }
+            return side + " · CAMERA " + id;
+        } catch (CameraAccessException e) {
+            return "CAMERA " + id;
+        }
+    }
+
+    public boolean switchCamera(String nextCameraId) {
+        if (nextCameraId == null || nextCameraId.equals(cameraId)) return true;
+        if (isRecording() || closing) return false;
+        List<String> ids = getAvailableLensIds();
+        if (!ids.contains(nextCameraId)) return false;
+        String previousSize = selectedSize == null ? null : formatSize(selectedSize);
+        int previousFps = selectedFps;
+        try {
+            if (session != null) {
+                try { session.stopRepeating(); } catch (Exception ignored) { }
+                session.close();
+                session = null;
+            }
+            request = null;
+            if (device != null) {
+                device.close();
+                device = null;
+            }
+            cameraId = nextCameraId;
+            characteristics = manager.getCameraCharacteristics(cameraId);
+            streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            Long maxDuration = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
+            maxFrameDurationNs = maxDuration == null ? 0L : maxDuration;
+            Size requestedSize = findVideoSize(previousSize);
+            selectedSize = requestedSize == null ? getDefaultVideoSize() : requestedSize;
+            if (selectedSize == null) {
+                notifyError("Selected camera has no compatible video output sizes.");
+                return false;
+            }
+            List<Integer> rates = getSupportedFrameRates(selectedSize);
+            selectedFps = rates.contains(previousFps) ? previousFps : getMaxFrameRate(selectedSize);
+            selectedFpsRange = findFrameRateRange(selectedSize, selectedFps);
+            configurePreviewBufferSize(selectedSize);
+            recreateImageReader(selectedSize);
+            openSelectedDevice();
+            return true;
+        } catch (Exception e) {
+            notifyError("Could not switch camera: " + e.getMessage());
+            return false;
         }
     }
 
