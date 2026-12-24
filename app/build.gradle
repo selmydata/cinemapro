@@ -3,11 +3,31 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.cinemapro.camera'
     compileSdk 35
+
     defaultConfig {
         applicationId 'com.cinemapro.camera'
         minSdk 26
         targetSdk 28
         versionCode 1
-        versionName '1.0'
+        versionName '0.1.0-alpha'
+    }
+
+    signingConfigs {
+        release {
+            def storePath = System.getenv('ANDROID_KEYSTORE_PATH')
+            if (storePath) {
+                storeFile file(storePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
     }
 }
