@@ -363,7 +363,7 @@ public final class MainActivity extends Activity {
             @Override public void onRecordingStopped(String savedLocation) {
                 runOnUiThread(() -> {
                     recording = false;
-                    status.setText("CAMERA READY");
+                    status.setText(getString(R.string.camera_ready));
                     updateRecordButton();
                     uiHandler.removeCallbacks(timecodeTicker);
                     updateReadouts();
@@ -374,7 +374,7 @@ public final class MainActivity extends Activity {
                         Toast.makeText(MainActivity.this,
                                 getString(R.string.video_saved, destination), Toast.LENGTH_LONG).show();
                     } else {
-                        Toast.makeText(MainActivity.this, "Recording was not saved.",
+                        Toast.makeText(MainActivity.this, getString(R.string.recording_not_saved),
                                 Toast.LENGTH_LONG).show();
                     }
                     refreshClipSummary();
@@ -405,11 +405,11 @@ public final class MainActivity extends Activity {
     private void configureInitialVideoMode() {
         List<Size> sizes = camera.getSupportedVideoSizes();
         if (sizes.isEmpty()) {
-            resolution = "N/A";
+            resolution = getString(R.string.not_available);
             fps = "N/A";
             status.setText(getString(R.string.no_video_output));
             refresh();
-            Toast.makeText(this, "Camera2 did not advertise a MediaRecorder output size.",
+            Toast.makeText(this, getString(R.string.no_camera_video_sizes),
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -427,7 +427,7 @@ public final class MainActivity extends Activity {
 
         if (chosenFps <= 0 || !camera.setVideoMode(selectedSize, chosenFps)) {
             status.setText(getString(R.string.unsupported_video_mode));
-            Toast.makeText(this, "No compatible Camera2 video frame-rate mode was found.",
+            Toast.makeText(this, getString(R.string.no_compatible_video_mode),
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -476,7 +476,7 @@ public final class MainActivity extends Activity {
                     }
                     dialog.dismiss();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getString(R.string.cancel), null)
                 .show();
     }
 
@@ -559,7 +559,7 @@ public final class MainActivity extends Activity {
 
     private void chooseIso() {
         if (!cameraReady() || !camera.supportsManualIso()) {
-            unsupported("Manual ISO");
+            unsupported(getString(R.string.feature_manual_iso));
             return;
         }
         Range<Integer> range = camera.isoRange();
@@ -571,7 +571,7 @@ public final class MainActivity extends Activity {
         values.add(range.getLower());
         values.add(range.getUpper());
         List<String> options = new ArrayList<>();
-        options.add("AUTO");
+        options.add(getString(R.string.auto));
         for (Integer value : values) options.add(String.valueOf(value));
         pick("ISO", options.toArray(new String[0]), value -> {
             if ("AUTO".equals(value)) {
@@ -594,7 +594,7 @@ public final class MainActivity extends Activity {
 
     private void chooseShutter() {
         if (!cameraReady() || !camera.supportsManualExposure()) {
-            unsupported("Manual shutter");
+            unsupported(getString(R.string.feature_manual_shutter));
             return;
         }
         Range<Long> range = camera.exposureRange();
@@ -634,13 +634,13 @@ public final class MainActivity extends Activity {
         if (!cameraReady()) return;
         int[] supported = camera.supportedEffectModes();
         List<String> labels = new ArrayList<>();
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF)) labels.add("STANDARD");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO)) labels.add("MONO");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA)) labels.add("SEPIA");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA)) labels.add("AQUA");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE)) labels.add("NEGATIVE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add("SOLARIZE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add("POSTERIZE");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF)) labels.add(getString(R.string.standard));
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO)) labels.add(getString(R.string.look_mono));
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA)) labels.add(getString(R.string.look_sepia));
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA)) labels.add(getString(R.string.look_aqua));
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE)) labels.add(getString(R.string.look_negative));
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add(getString(R.string.look_solarize));
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add(getString(R.string.look_posterize));
         if (labels.isEmpty()) {
             unsupported(getString(R.string.camera_color_effects));
             return;
@@ -711,20 +711,20 @@ public final class MainActivity extends Activity {
         }
         float minimumDistance = camera.minimumFocusDistance();
         List<String> options = new ArrayList<>();
-        options.add("AF");
+        options.add(getString(R.string.focus_af));
         options.add(getString(R.string.infinity));
-        if (minimumDistance >= 0.5f) options.add("2m");
-        if (minimumDistance >= 1.0f) options.add("1m");
-        if (minimumDistance >= 2.0f) options.add("0.5m");
-        if (minimumDistance >= 4.0f) options.add("0.25m");
+        if (minimumDistance >= 0.5f) options.add(getString(R.string.focus_2m));
+        if (minimumDistance >= 1.0f) options.add(getString(R.string.focus_1m));
+        if (minimumDistance >= 2.0f) options.add(getString(R.string.focus_half_meter));
+        if (minimumDistance >= 4.0f) options.add(getString(R.string.focus_quarter_meter));
         options.add(getString(R.string.near));
         pick(getString(R.string.focus_distance), options.toArray(new String[0]), value -> {
             focus = value;
             if ("AF".equals(value)) {
                 camera.setManualFocus(false, 0f);
-            } else if ("INFINITY".equals(value)) {
+            } else if (getString(R.string.infinity).equals(value)) {
                 camera.setManualFocus(true, 0f);
-            } else if ("NEAR".equals(value)) {
+            } else if (getString(R.string.near).equals(value)) {
                 camera.setManualFocus(true, minimumDistance);
             } else {
                 float meters = Float.parseFloat(value.substring(0, value.length() - 1));
@@ -779,10 +779,10 @@ public final class MainActivity extends Activity {
         int[] modes = camera.supportedAwbModes();
         List<String> choices = new ArrayList<>();
         choices.add("AUTO");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) choices.add("DAYLIGHT");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) choices.add("CLOUDY");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) choices.add("TUNGSTEN");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) choices.add("FLUORESCENT");
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) choices.add(getString(R.string.white_balance_daylight));
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) choices.add(getString(R.string.white_balance_cloudy));
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) choices.add(getString(R.string.white_balance_tungsten));
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) choices.add(getString(R.string.white_balance_fluorescent));
         pick("White balance", choices.toArray(new String[0]), value -> {
             wb = value;
             applyWhiteBalance();
@@ -865,7 +865,7 @@ public final class MainActivity extends Activity {
         }
 
         if (!camera.supportsManualIso() || !camera.supportsManualExposure()) {
-            unsupported("Manual exposure");
+            unsupported(getString(R.string.feature_manual_exposure));
             return;
         }
         Range<Integer> isoLimits = camera.isoRange();
@@ -929,7 +929,7 @@ public final class MainActivity extends Activity {
 
     private void updateRecordButton() {
         TextView button = findViewById(R.id.record_button);
-        button.setText(recording ? "STOP" : "REC");
+        button.setText(recording ? getString(R.string.record_button_stop) : getString(R.string.record_button_start));
         button.setContentDescription(recording ? getString(R.string.stop_recording) : getString(R.string.start_recording));
     }
 
@@ -940,19 +940,19 @@ public final class MainActivity extends Activity {
 
     private void unsupported(String feature) {
         status.setText(getString(R.string.unsupported));
-        Toast.makeText(this, feature + " is not supported by this camera.",
+        Toast.makeText(this, getString(R.string.feature_not_supported, feature),
                 Toast.LENGTH_LONG).show();
     }
 
     private void showMenu() {
         pick(getString(R.string.cinema_pro_menu), new String[]{getString(R.string.project_settings), getString(R.string.cinema_library),
                 getString(R.string.frame_lines), getString(R.string.audio_recording)}, value -> {
-            if ("Project settings".equals(value)) showProject();
+            if (getString(R.string.project_settings).equals(value)) showProject();
             else if ("Cinema library".equals(value)) showClips();
             else if ("Frame lines".equals(value)) {
                 View lines = findViewById(R.id.frame_lines);
                 lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            } else if ("Audio recording".equals(value)) {
+            } else if (getString(R.string.audio_recording).equals(value)) {
                 showAudioSettings();
             }
         });
@@ -1001,7 +1001,7 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle(getString(R.string.all_files_title))
                     .setMessage(getString(R.string.no_media_found))
-                    .setPositiveButton("OK", null)
+                    .setPositiveButton(getString(R.string.ok), null)
                     .show();
             return;
         }
@@ -1017,8 +1017,8 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.all_files_count, items.size()))
                 .setItems(labels, (dialog, which) -> openMediaItem(items.get(which)))
-                .setNegativeButton("Close", null)
-                .setNeutralButton("Refresh", (dialog, which) -> showClips())
+                .setNegativeButton(getString(R.string.close), null)
+                .setNeutralButton(getString(R.string.refresh), (dialog, which) -> showClips())
                 .show();
     }
 
