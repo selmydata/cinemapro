@@ -1,0 +1,30 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#08090B">
+    <SurfaceView android:id="@+id/camera_preview" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <View android:layout_width="match_parent" android:layout_height="64dp" android:layout_gravity="top" android:background="#99000000" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp" android:layout_gravity="top" android:gravity="center_vertical" android:paddingStart="24dp" android:paddingEnd="20dp">
+        <TextView android:id="@+id/project_title" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:text="PROJECT 01" android:textColor="#FFFFFF" android:textSize="14sp" android:letterSpacing="0.12" />
+        <TextView android:id="@+id/project_format" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:text="4K  ·  24 FPS  ·  16:9" android:textColor="#F39234" android:textSize="12sp" android:paddingStart="20dp" android:paddingEnd="20dp" />
+        <TextView android:id="@+id/menu_button" android:layout_width="48dp" android:layout_height="match_parent" android:gravity="center" android:text="⋮" android:textColor="#FFFFFF" android:textSize="26sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/frame_lines" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_margin="36dp" android:background="@drawable/frame_border" android:clickable="false" />
+    <LinearLayout android:id="@+id/bottom_panel" android:layout_width="match_parent" android:layout_height="104dp" android:layout_gravity="bottom" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="#F008090B">
+        <LinearLayout android:id="@+id/clips_button" android:layout_width="74dp" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="▣" android:textSize="24sp" android:textColor="#E8E8E8" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CLIPS" android:textSize="9sp" android:textColor="#B8B8B8" android:letterSpacing="0.1" />
+        </LinearLayout>
+        <View android:layout_width="1dp" android:layout_height="48dp" android:background="#44464A" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="horizontal">
+            <include layout="@layout/control_item" android:id="@+id/look_control" />
+            <include layout="@layout/control_item" android:id="@+id/fps_control" />
+            <include layout="@layout/control_item" android:id="@+id/lens_control" />
+            <include layout="@layout/control_item" android:id="@+id/iso_control" />
+            <include layout="@layout/control_item" android:id="@+id/wb_control" />
+            <include layout="@layout/control_item" android:id="@+id/shutter_control" />
+            <include layout="@layout/control_item" android:id="@+id/focus_control" />
+        </LinearLayout>
+        <TextView android:id="@+id/status_text" android:layout_width="120dp" android:layout_height="match_parent" android:gravity="center" android:text="READY" android:textColor="#BFC1C4" android:textSize="10sp" />
+        <TextView android:id="@+id/grab_button" android:layout_width="54dp" android:layout_height="match_parent" android:gravity="center" android:text="◉" android:textColor="#FFFFFF" android:textSize="26sp" />
+        <TextView android:id="@+id/record_button" android:layout_width="60dp" android:layout_height="match_parent" android:gravity="center" android:text="●" android:textColor="#F39234" android:textSize="30sp" />
+    </LinearLayout>
+</FrameLayout>
