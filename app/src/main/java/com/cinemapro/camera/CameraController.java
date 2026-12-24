@@ -258,7 +258,9 @@ public final class CameraController {
         int durationLimit = minDurationNs > 0L
                 ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : 30;
 
-        int[] commonRates = new int[]{15, 24, 25, 30, 48, 50, 60, 90, 120};
+        // This app uses a regular CameraCaptureSession. 90/120 FPS requires a
+        // constrained high-speed session and must not be advertised as a normal mode.
+        int[] commonRates = new int[]{15, 24, 25, 30, 48, 50, 60};
         TreeSet<Integer> result = new TreeSet<>();
         for (Range<Integer> range : ranges) {
             for (int rate : commonRates) {
