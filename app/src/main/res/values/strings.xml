@@ -121,4 +121,26 @@
     <string name="menu_icon">+</string>
     <string name="video_mime">video/mp4</string>
     <string name="image_mime">image/jpeg</string>
+    <string name="focus_af">AF</string>
+    <string name="focus_2m">2m</string>
+    <string name="focus_1m">1m</string>
+    <string name="focus_half_meter">0.5m</string>
+    <string name="focus_quarter_meter">0.25m</string>
+    <string name="look_mono">MONO</string>
+    <string name="look_sepia">SEPIA</string>
+    <string name="look_aqua">AQUA</string>
+    <string name="look_negative">NEGATIVE</string>
+    <string name="look_solarize">SOLARIZE</string>
+    <string name="look_posterize">POSTERIZE</string>
+    <string name="white_balance_daylight">DAYLIGHT</string>
+    <string name="white_balance_cloudy">CLOUDY</string>
+    <string name="white_balance_tungsten">TUNGSTEN</string>
+    <string name="white_balance_fluorescent">FLUORESCENT</string>
+    <string name="lens_front">FRONT</string>
+    <string name="lens_back">BACK</string>
+    <string name="lens_external">EXTERNAL</string>
+    <string name="lens_camera">CAMERA</string>
+    <string name="lens_optics_format">%1$s · %2$s · ID %3$s</string>
+    <string name="lens_focal_length_format">%1$.1fmm</string>
+    <string name="lens_camera_id_format">CAMERA · ID %1$s</string>
 </resources>
