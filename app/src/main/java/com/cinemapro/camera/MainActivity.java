@@ -5,19 +5,24 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.database.Cursor;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.SystemClock;
 import android.os.Build;
 import android.util.Range;
 import android.util.Size;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.view.Gravity;
+import android.text.InputType;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -33,10 +38,14 @@ import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
 public final class MainActivity extends Activity {
-    private static final int REQUEST_PERMISSIONS = 7;
+    private static final int REQUEST_CAMERA_PERMISSION = 7;
+    private static final int REQUEST_AUDIO_PERMISSION = 8;
+    private static final int REQUEST_STORAGE_PERMISSION = 9;
     private static final String PREFS = "cinema_camera_settings";
     private static final String PREF_VIDEO_SIZE = "video_size";
     private static final String PREF_FPS = "video_fps";
+    private static final String PREF_PROJECT_NAME = "project_name";
+    private static final String PREF_AUDIO_ENABLED = "audio_enabled";
 
     private CameraController camera;
     private SurfaceView preview;
@@ -50,11 +59,20 @@ public final class MainActivity extends Activity {
     private String shutter = "AUTO";
     private String wb = "AUTO";
     private String lens = "1×";
-    private String look = "VENICE CS";
+    private String look = "STANDARD";
     private String focus = "AF";
     private boolean previewSurfaceReady;
     private boolean initializedCameraMode;
     private boolean recording;
+    private boolean audioEnabled = true;
+    private long recordingStartedAtMs;
+    private final Handler uiHandler = new Handler();
+    private final Runnable timecodeTicker = new Runnable() {
+        @Override public void run() {
+            updateReadouts();
+            if (recording) uiHandler.postDelayed(this, 200L);
+        }
+    };
 
     private static final class MediaItem {
         final Uri uri;
@@ -75,6 +93,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setFlags(1024, 1024);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -86,24 +105,12 @@ public final class MainActivity extends Activity {
 
         setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
         setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
-        setControl(R.id.look_control, "LOOK", look, () -> pick("Look",
-                new String[]{"VENICE CS", "Warm", "Cool", "Soft", "Monochrome"},
-                value -> {
-                    look = value;
-                    refresh();
-                    Toast.makeText(this,
-                            "Look selection is currently a project label; camera color rendering is not implemented.",
-                            Toast.LENGTH_LONG).show();
-                }));
-        setControl(R.id.lens_control, "LENS", lens, () -> Toast.makeText(this,
-                "Additional physical camera switching is not available yet.",
-                Toast.LENGTH_LONG).show());
+        setControl(R.id.look_control, "LOOK", look, this::chooseLook);
+        setControl(R.id.lens_control, "LENS", lens, this::chooseLens);
         setControl(R.id.iso_control, "ISO", iso, this::chooseIso);
         setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
         setControl(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
-        setControl(R.id.focus_control, "FOCUS", focus, () -> Toast.makeText(this,
-                "Manual focus controls are not implemented yet.",
-                Toast.LENGTH_LONG).show());
+        setControl(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -127,13 +134,10 @@ public final class MainActivity extends Activity {
             }
         });
 
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO},
-                    REQUEST_PERMISSIONS);
-        } else {
-            openIfReady();
-        }
+        audioEnabled = preferences.getBoolean(PREF_AUDIO_ENABLED, true);
+        requestStartupPermissions();
         refresh();
+        updateReadouts();
         refreshClipSummary();
     }
 
@@ -164,7 +168,7 @@ public final class MainActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
 
         camera = new CameraController(this);
-        camera.open(preview.getHolder().getSurface(), new CameraController.Listener() {
+        camera.open(preview.getHolder(), new CameraController.Listener() {
             @Override public void onReady() {
                 runOnUiThread(() -> {
                     status.setText("CAMERA READY");
@@ -172,15 +176,27 @@ public final class MainActivity extends Activity {
                         configureInitialVideoMode();
                         initializedCameraMode = true;
                     }
+                    if (camera.getSelectedVideoSize() != null) {
+                        selectedSize = camera.getSelectedVideoSize();
+                        resolution = CameraController.formatResolutionLabel(selectedSize);
+                        fps = String.valueOf(camera.getSelectedFrameRate());
+                        lens = camera.getCurrentLensLabel();
+                        refresh();
+                    }
                     adjustPreviewBounds();
                     applyExposureControls();
                     applyWhiteBalance();
+                    applyLook();
+                    updateReadouts();
                 });
             }
 
             @Override public void onError(String message) {
                 runOnUiThread(() -> {
+                    recording = false;
+                    updateRecordButton();
                     status.setText("CAMERA ERROR");
+                    uiHandler.removeCallbacks(timecodeTicker);
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
                 });
             }
@@ -188,8 +204,12 @@ public final class MainActivity extends Activity {
             @Override public void onRecordingStarted() {
                 runOnUiThread(() -> {
                     recording = true;
+                    recordingStartedAtMs = SystemClock.elapsedRealtime();
                     status.setText("RECORDING");
+                    ((TextView) findViewById(R.id.codec_readout)).setText("AVC");
                     updateRecordButton();
+                    uiHandler.removeCallbacks(timecodeTicker);
+                    uiHandler.post(timecodeTicker);
                 });
             }
 
@@ -198,8 +218,13 @@ public final class MainActivity extends Activity {
                     recording = false;
                     status.setText("CAMERA READY");
                     updateRecordButton();
+                    uiHandler.removeCallbacks(timecodeTicker);
+                    updateReadouts();
                     if (savedLocation != null) {
-                        Toast.makeText(MainActivity.this, "Video saved to Movies/CinemaPro.",
+                        String destination = savedLocation.startsWith("content://")
+                                ? "Movies/CinemaPro"
+                                : "app-specific Movies/CinemaPro storage";
+                        Toast.makeText(MainActivity.this, "Video saved to " + destination + ".",
                                 Toast.LENGTH_LONG).show();
                     } else {
                         Toast.makeText(MainActivity.this, "Recording was not saved.",
@@ -213,7 +238,9 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     status.setText("CAMERA READY");
                     refreshClipSummary();
-                    Toast.makeText(MainActivity.this, "Frame saved to Pictures/CinemaPro.",
+                    String destination = savedLocation.startsWith("content://")
+                            ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
+                    Toast.makeText(MainActivity.this, "Frame saved to " + destination + ".",
                             Toast.LENGTH_LONG).show();
                 });
             }
