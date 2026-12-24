@@ -444,7 +444,6 @@ public final class MainActivity extends Activity {
                         fps = String.valueOf(nextFps);
                         persistVideoMode();
                         refresh();
-                        adaptManualShutterForFrameRate();
                         adjustPreviewBounds();
                         adaptManualShutterForFrameRate();
                     }
@@ -480,6 +479,7 @@ public final class MainActivity extends Activity {
                         fps = String.valueOf(nextFps);
                         persistVideoMode();
                         refresh();
+                        adaptManualShutterForFrameRate();
                     } else {
                         Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
                                 Toast.LENGTH_LONG).show();
