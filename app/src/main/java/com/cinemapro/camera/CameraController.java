@@ -595,6 +595,12 @@ public final class CameraController {
             notifyError("Camera is not ready for recording");
             return;
         }
+        if (!getSupportedVideoSizes().contains(selectedSize)
+                || !getSupportedFrameRates(selectedSize).contains(selectedFps)) {
+            notifyError("The selected resolution and frame rate are not supported by the camera encoder.");
+            return;
+        }
+
         recordingStarting = true;
         try {
             createOutputTarget();
@@ -615,7 +621,17 @@ public final class CameraController {
                 recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
                 recorder.setAudioEncodingBitRate(128000);
                 recorder.setAudioSamplingRate(44100);
+                recorder.setAudioChannels(1);
             }
+            recorder.setOnErrorListener((mediaRecorder, what, extra) -> {
+                failRecording("MediaRecorder error " + what + " (detail " + extra + ").");
+            });
+            recorder.setOnInfoListener((mediaRecorder, what, extra) -> {
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
+                        || what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) {
+                    stopRecording();
+                }
+            });
             recorder.setVideoSize(selectedSize.getWidth(), selectedSize.getHeight());
             recorder.setVideoFrameRate(selectedFps);
             recorder.setVideoEncodingBitRate(recommendedVideoBitRate(selectedSize, selectedFps));
@@ -634,6 +650,7 @@ public final class CameraController {
                 @Override public void onConfigured(CameraCaptureSession configured) {
                     if (device == null || recorder == null) {
                         configured.close();
+                        failRecording("Camera closed before the recording session was ready.");
                         return;
                     }
                     try {
@@ -667,14 +684,13 @@ public final class CameraController {
         try {
             if (session != null) {
                 try { session.stopRepeating(); } catch (Exception ignored) { }
-                try { session.abortCaptures(); } catch (Exception ignored) { }
             }
             if (recorder != null && recording) {
                 recorder.stop();
                 saved = true;
             }
         } catch (Exception e) {
-            notifyError("Recording was too short or could not be finalized");
+            notifyError("Recording could not be finalized: " + e.getMessage());
         }
         releaseRecorder();
         publishOutput(saved);
