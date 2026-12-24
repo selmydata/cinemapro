@@ -63,8 +63,10 @@ jobs:
 
       - name: Build debug APK
         env:
-          VERSION_CODE: ${{ github.run_id }}
-        run: gradle --no-daemon -PversionCode="$((VERSION_CODE + 1))" assembleDebug
+          RUN_STARTED_AT: ${{ github.run_started_at }}
+        run: |
+          VERSION_CODE="$(date -u -d "$RUN_STARTED_AT" +%s)"
+          gradle --no-daemon -PversionCode="$VERSION_CODE" assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
