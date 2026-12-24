@@ -14,9 +14,11 @@ import android.util.Range;
 import android.util.Size;
 import android.net.Uri;
 import android.provider.MediaStore;
+import android.view.Gravity;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -78,6 +80,9 @@ public final class MainActivity extends Activity {
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         preview = findViewById(R.id.camera_preview);
         status = findViewById(R.id.status_text);
+        findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
+                (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        adjustPreviewBounds());
 
         setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
         setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
@@ -167,6 +172,7 @@ public final class MainActivity extends Activity {
                         configureInitialVideoMode();
                         initializedCameraMode = true;
                     }
+                    adjustPreviewBounds();
                     applyExposureControls();
                     applyWhiteBalance();
                 });
@@ -251,7 +257,7 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        resolution = CameraController.formatSize(selectedSize);
+        resolution = CameraController.formatResolutionLabel(selectedSize);
         fps = String.valueOf(chosenFps);
         persistVideoMode();
         refresh();
@@ -269,7 +275,8 @@ public final class MainActivity extends Activity {
         String[] labels = new String[sizes.size()];
         int selectedIndex = 0;
         for (int i = 0; i < sizes.size(); i++) {
-            labels[i] = CameraController.formatSize(sizes.get(i));
+            labels[i] = CameraController.formatResolutionLabel(sizes.get(i))
+                    + "  (" + CameraController.formatSize(sizes.get(i)) + ")";
             if (sizes.get(i).equals(selectedSize)) selectedIndex = i;
         }
 
@@ -285,10 +292,11 @@ public final class MainActivity extends Activity {
                                 Toast.LENGTH_LONG).show();
                     } else {
                         selectedSize = nextSize;
-                        resolution = CameraController.formatSize(nextSize);
+                        resolution = CameraController.formatResolutionLabel(nextSize);
                         fps = String.valueOf(nextFps);
                         persistVideoMode();
                         refresh();
+                        adjustPreviewBounds();
                     }
                     dialog.dismiss();
                 })
@@ -332,13 +340,42 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
+    private void adjustPreviewBounds() {
+        if (selectedSize == null) return;
+        FrameLayout container = findViewById(R.id.viewfinder_container);
+        View guides = findViewById(R.id.frame_lines);
+        if (container == null || preview == null || guides == null) return;
+
+        int availableWidth = container.getWidth()
+                - container.getPaddingLeft() - container.getPaddingRight();
+        int availableHeight = container.getHeight()
+                - container.getPaddingTop() - container.getPaddingBottom();
+        if (availableWidth <= 0 || availableHeight <= 0) return;
+
+        double aspectRatio = (double) selectedSize.getWidth() / selectedSize.getHeight();
+        int previewWidth = availableWidth;
+        int previewHeight = (int) Math.round(previewWidth / aspectRatio);
+        if (previewHeight > availableHeight) {
+            previewHeight = availableHeight;
+            previewWidth = (int) Math.round(previewHeight * aspectRatio);
+        }
+
+        FrameLayout.LayoutParams previewParams =
+                new FrameLayout.LayoutParams(previewWidth, previewHeight, Gravity.CENTER);
+        FrameLayout.LayoutParams guideParams =
+                new FrameLayout.LayoutParams(previewWidth, previewHeight, Gravity.CENTER);
+        preview.setLayoutParams(previewParams);
+        guides.setLayoutParams(guideParams);
+    }
+
     private int parseFps() {
         try { return Integer.parseInt(fps); } catch (Exception ignored) { return -1; }
     }
 
     private void persistVideoMode() {
         preferences.edit()
-                .putString(PREF_VIDEO_SIZE, resolution)
+                .putString(PREF_VIDEO_SIZE, selectedSize == null
+                        ? resolution : CameraController.formatSize(selectedSize))
                 .putInt(PREF_FPS, parseFps())
                 .apply();
     }
