@@ -65,11 +65,13 @@ public final class MainActivity extends Activity {
     private boolean initializedCameraMode;
     private boolean recording;
     private boolean audioEnabled = true;
+    private boolean pendingRecordingStart;
+    private boolean pendingRecordingWithAudio;
     private long recordingStartedAtMs;
     private final Handler uiHandler = new Handler();
     private final Runnable timecodeTicker = new Runnable() {
         @Override public void run() {
-            updateReadouts();
+            updateTimecode();
             if (recording) uiHandler.postDelayed(this, 200L);
         }
     };
@@ -170,7 +172,7 @@ public final class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
             return;
         }
-        if (Build.VERSION.SDK_INT <= 32
+        if (Build.VERSION.SDK_INT <= 28
                 && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
@@ -187,21 +189,32 @@ public final class MainActivity extends Activity {
 
     private void beginRecording() {
         if (!audioEnabled) {
-            camera.startRecording(false);
+            startRecordingWithMode(false);
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED) {
-            camera.startRecording(true);
+            startRecordingWithMode(true);
         } else {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},
                     REQUEST_AUDIO_PERMISSION);
         }
     }
 
+    private void startRecordingWithMode(boolean withAudio) {
+        if (camera == null || !camera.isCaptureSessionReady()) {
+            pendingRecordingStart = true;
+            pendingRecordingWithAudio = withAudio;
+            openIfReady();
+            return;
+        }
+        pendingRecordingStart = false;
+        camera.startRecording(withAudio);
+    }
+
     private void promptSilentRecording() {
         new AlertDialog.Builder(this)
                 .setTitle("Microphone permission denied")
                 .setMessage("This video will not contain audio. Record video without audio?")
-                .setPositiveButton("Record without audio", (dialog, which) -> camera.startRecording(false))
+                .setPositiveButton("Record without audio", (dialog, which) -> startRecordingWithMode(false))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
@@ -210,15 +223,7 @@ public final class MainActivity extends Activity {
         TextView timecode = findViewById(R.id.timecode_text);
         if (timecode != null) {
             long elapsedMs = recording ? SystemClock.elapsedRealtime() - recordingStartedAtMs : 0L;
-            int selectedFps = Math.max(1, parseFps());
-            long totalFrames = elapsedMs * selectedFps / 1000L;
-            long totalSeconds = totalFrames / selectedFps;
-            int frames = (int) (totalFrames % selectedFps);
-            long hours = totalSeconds / 3600L;
-            long minutes = (totalSeconds / 60L) % 60L;
-            long seconds = totalSeconds % 60L;
-            timecode.setText(String.format(Locale.US, "%02d:%02d:%02d:%02d",
-                    hours, minutes, seconds, frames));
+            setTimecodeText(elapsedMs);
         }
 
         TextView hdr = findViewById(R.id.hdr_readout);
@@ -255,6 +260,25 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void updateTimecode() {
+        long elapsedMs = recording ? SystemClock.elapsedRealtime() - recordingStartedAtMs : 0L;
+        setTimecodeText(elapsedMs);
+    }
+
+    private void setTimecodeText(long elapsedMs) {
+        TextView timecode = findViewById(R.id.timecode_text);
+        if (timecode == null) return;
+        int selectedFps = Math.max(1, parseFps());
+        long totalFrames = elapsedMs * selectedFps / 1000L;
+        long totalSeconds = totalFrames / selectedFps;
+        int frames = (int) (totalFrames % selectedFps);
+        long hours = totalSeconds / 3600L;
+        long minutes = (totalSeconds / 60L) % 60L;
+        long seconds = totalSeconds % 60L;
+        timecode.setText(String.format(Locale.US, "%02d:%02d:%02d:%02d",
+                hours, minutes, seconds, frames));
+    }
+
     private void openIfReady() {
         if (!previewSurfaceReady || camera != null
                 || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
@@ -280,6 +304,11 @@ public final class MainActivity extends Activity {
                     applyWhiteBalance();
                     applyLook();
                     updateReadouts();
+                    if (pendingRecordingStart && camera.isCaptureSessionReady()) {
+                        boolean withAudio = pendingRecordingWithAudio;
+                        pendingRecordingStart = false;
+                        camera.startRecording(withAudio);
+                    }
                 });
             }
 
@@ -310,6 +339,7 @@ public final class MainActivity extends Activity {
                     recording = false;
                     status.setText("CAMERA READY");
                     updateRecordButton();
+                    updateReadouts();
                     uiHandler.removeCallbacks(timecodeTicker);
                     updateReadouts();
                     if (savedLocation != null) {
@@ -977,6 +1007,7 @@ public final class MainActivity extends Activity {
             if (granted) {
                 requestStartupPermissions();
             } else {
+                pendingRecordingStart = false;
                 status.setText("CAMERA PERMISSION REQUIRED");
                 Toast.makeText(this, "Camera permission is required to use Cinema Pro.",
                         Toast.LENGTH_LONG).show();
@@ -990,7 +1021,7 @@ public final class MainActivity extends Activity {
             openIfReady();
         } else if (request == REQUEST_AUDIO_PERMISSION) {
             if (granted) {
-                camera.startRecording(true);
+                startRecordingWithMode(true);
             } else {
                 promptSilentRecording();
             }
@@ -999,7 +1030,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        requestStartupPermissions();
+        if (checkSelfPermission(Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            openIfReady();
+        }
         updateReadouts();
         refreshClipSummary();
     }
