@@ -133,6 +133,7 @@ public final class MainActivity extends Activity {
                     camera.close();
                     camera = null;
                 }
+                initializedCameraMode = false;
                 recording = false;
                 updateRecordButton();
             }
@@ -1069,6 +1070,7 @@ public final class MainActivity extends Activity {
             camera.close();
             camera = null;
         }
+        initializedCameraMode = false;
         recording = false;
         updateRecordButton();
         super.onPause();
