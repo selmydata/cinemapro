@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' }
 
+def appVersionCode = providers.gradleProperty('versionCode').getOrElse('1').toInteger()
+
 android {
     namespace 'com.cinemapro.camera'
     compileSdk 35
@@ -8,7 +10,7 @@ android {
         applicationId 'com.cinemasel.pro'
         minSdk 26
         targetSdk 33
-        versionCode (project.findProperty("versionCode") ?: "1").toString().toInteger()
+        versionCode appVersionCode
         versionName '0.1.0-alpha'
     }
 
