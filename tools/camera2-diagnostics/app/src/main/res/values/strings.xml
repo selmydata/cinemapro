@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Camera2 Diagnostics</string>
+    <string name="app_subtitle">Camera discovery and access testing</string>
+    <string name="scan_button">Scan Camera2 devices</string>
+    <string name="open_test_button">Test independent camera opens</string>
+    <string name="route_test_button">Test logical physical routes</string>
+    <string name="share_button">Share report</string>
+</resources>
