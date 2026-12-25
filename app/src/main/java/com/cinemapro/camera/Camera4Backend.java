@@ -67,6 +67,8 @@ public final class Camera4Backend implements CameraBackend {
     private HandlerThread cameraThread;
     private Handler cameraHandler;
     private volatile Camera4GyroStabilizer gyroStabilizer;
+    private Sensor gyroSensor;
+    private boolean gyroListenerRegistered;
     private boolean gyroStabilizationAvailable;
     private boolean gyroStabilizationEnabled;
 
@@ -213,11 +215,16 @@ public final class Camera4Backend implements CameraBackend {
                     intrinsics, selectedSize.getWidth(), selectedSize.getHeight(),
                     orientation == null ? 0 : orientation,
                     facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT);
-            if (sensorManager.registerListener(stabilizer, gyroscope,
-                    SensorManager.SENSOR_DELAY_FASTEST, cameraHandler)) {
-                stabilizer.setEnabled(gyroStabilizationEnabled);
-                gyroStabilizer = stabilizer;
-                gyroStabilizationAvailable = true;
+            gyroStabilizer = stabilizer;
+            gyroSensor = gyroscope;
+            gyroStabilizationAvailable = true;
+            stabilizer.setEnabled(gyroStabilizationEnabled);
+            if (gyroStabilizationEnabled && !registerGyroSensor()) {
+                gyroStabilizationAvailable = false;
+                gyroStabilizationEnabled = false;
+                camera4Preferences.edit().putBoolean("gyro_stabilization_enabled", false).apply();
+                stabilizer.setEnabled(false);
+                notifyError("Camera4 could not register the gyroscope sensor listener.");
             }
         } catch (Exception e) {
             gyroStabilizer = null;
@@ -226,9 +233,24 @@ public final class Camera4Backend implements CameraBackend {
         }
     }
 
+    private boolean registerGyroSensor() {
+        Camera4GyroStabilizer current = gyroStabilizer;
+        if (current == null || gyroSensor == null || sensorManager == null || cameraHandler == null) {
+            return false;
+        }
+        if (gyroListenerRegistered) return true;
+        gyroListenerRegistered = sensorManager.registerListener(current, gyroSensor,
+                SensorManager.SENSOR_DELAY_FASTEST, cameraHandler);
+        return gyroListenerRegistered;
+    }
+
     private void stopGyroStabilizer() {
         Camera4GyroStabilizer current = gyroStabilizer;
-        if (current != null && sensorManager != null) sensorManager.unregisterListener(current);
+        if (current != null && sensorManager != null && gyroListenerRegistered) {
+            sensorManager.unregisterListener(current);
+        }
+        gyroListenerRegistered = false;
+        gyroSensor = null;
         gyroStabilizer = null;
         gyroStabilizationAvailable = false;
     }
@@ -268,10 +290,25 @@ public final class Camera4Backend implements CameraBackend {
             notifyError("Camera4 gyro stabilization is unavailable: sensor or calibration data missing.");
             return;
         }
+        Camera4GyroStabilizer current = gyroStabilizer;
+        if (current == null) return;
+
+        if (!enabled && gyroListenerRegistered && sensorManager != null) {
+            sensorManager.unregisterListener(current);
+            gyroListenerRegistered = false;
+        }
+        current.setEnabled(enabled);
+        if (enabled && !registerGyroSensor()) {
+            current.setEnabled(false);
+            gyroStabilizationEnabled = false;
+            gyroStabilizationAvailable = false;
+            camera4Preferences.edit().putBoolean("gyro_stabilization_enabled", false).apply();
+            notifyError("Camera4 could not register the gyroscope sensor listener.");
+            return;
+        }
+
         gyroStabilizationEnabled = enabled;
         camera4Preferences.edit().putBoolean("gyro_stabilization_enabled", enabled).apply();
-        Camera4GyroStabilizer current = gyroStabilizer;
-        if (current != null) current.setEnabled(enabled);
     }
 
     private void startGpuPipeline() {
