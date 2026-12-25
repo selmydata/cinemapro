@@ -62,4 +62,9 @@ public interface CameraBackend {
     void captureStill();
     void startRecording(boolean withAudio);
     void stopRecording();
+
+    /** Optional processing controls; unsupported engines return false and ignore changes. */
+    default boolean isGyroStabilizationAvailable() { return false; }
+    default boolean isGyroStabilizationEnabled() { return false; }
+    default void setGyroStabilizationEnabled(boolean enabled) { }
 }
