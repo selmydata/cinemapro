@@ -3,8 +3,13 @@ package com.cinemapro.camera;
 import android.Manifest;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
 import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession;
 import android.hardware.camera2.CameraDevice;
@@ -20,6 +25,7 @@ import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.util.Range;
 import android.util.Size;
+import android.util.SizeF;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.WindowManager;
@@ -46,6 +52,8 @@ public final class Camera4Backend implements CameraBackend {
     private final Context context;
     private final CameraManager cameraManager;
     private final CameraController capabilities;
+    private final SharedPreferences camera4Preferences;
+    private final SensorManager sensorManager;
 
     private Listener listener;
     private SurfaceHolder previewHolder;
@@ -58,6 +66,9 @@ public final class Camera4Backend implements CameraBackend {
     private Camera4GpuFramePipeline gpuPipeline;
     private HandlerThread cameraThread;
     private Handler cameraHandler;
+    private volatile Camera4GyroStabilizer gyroStabilizer;
+    private boolean gyroStabilizationAvailable;
+    private boolean gyroStabilizationEnabled;
 
     private String cameraId;
     private Size selectedSize;
@@ -79,6 +90,11 @@ public final class Camera4Backend implements CameraBackend {
         this.context = context.getApplicationContext();
         this.cameraManager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
         this.capabilities = new CameraController(this.context);
+        this.camera4Preferences = this.context.getSharedPreferences(
+                "camera4_settings", Context.MODE_PRIVATE);
+        this.sensorManager = (SensorManager) this.context.getSystemService(Context.SENSOR_SERVICE);
+        this.gyroStabilizationEnabled = camera4Preferences.getBoolean(
+                "gyro_stabilization_enabled", false);
     }
 
     @Override
@@ -121,8 +137,10 @@ public final class Camera4Backend implements CameraBackend {
             cameraThread = new HandlerThread("CinemaProCamera4Capture");
             cameraThread.start();
             cameraHandler = new Handler(cameraThread.getLooper());
+            configureGyroStabilizer();
             startGpuPipeline();
         } catch (Exception e) {
+            stopGyroStabilizer();
             capabilities.closeExternalCaptureResources();
             if (cameraThread != null) {
                 cameraThread.quitSafely();
@@ -131,6 +149,88 @@ public final class Camera4Backend implements CameraBackend {
             }
             notifyError(context.getString(R.string.camera_unavailable_format, e.getMessage()));
         }
+    }
+
+    private void configureGyroStabilizer() {
+        stopGyroStabilizer();
+        if (sensorManager == null || cameraHandler == null || selectedSize == null) return;
+        Sensor gyroscope = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        if (gyroscope == null) return;
+        try {
+            CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
+            Rect activeArray = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            if (activeArray == null || activeArray.width() <= 0 || activeArray.height() <= 0) return;
+
+            float fx, fy, cx, cy;
+            float[] calibration = characteristics.get(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION);
+            if (calibration != null && calibration.length >= 4
+                    && calibration[0] > 0f && calibration[1] > 0f) {
+                fx = calibration[0];
+                fy = calibration[1];
+                cx = calibration[2];
+                cy = calibration[3];
+            } else {
+                float[] focalLengths = characteristics.get(
+                        CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                SizeF physicalSize = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                if (focalLengths == null || focalLengths.length == 0 || physicalSize == null
+                        || physicalSize.getWidth() <= 0f || physicalSize.getHeight() <= 0f) return;
+                fx = focalLengths[0] / physicalSize.getWidth() * activeArray.width();
+                fy = focalLengths[0] / physicalSize.getHeight() * activeArray.height();
+                cx = activeArray.exactCenterX();
+                cy = activeArray.exactCenterY();
+            }
+
+            float scaleX = selectedSize.getWidth() / (float) activeArray.width();
+            float scaleY = selectedSize.getHeight() / (float) activeArray.height();
+            float[] intrinsics = {
+                    fx * scaleX, fy * scaleY,
+                    (cx - activeArray.left) * scaleX,
+                    (cy - activeArray.top) * scaleY
+            };
+            Integer orientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+            Camera4GyroStabilizer stabilizer = new Camera4GyroStabilizer(
+                    intrinsics, selectedSize.getWidth(), selectedSize.getHeight(),
+                    orientation == null ? 0 : orientation,
+                    facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT);
+            if (sensorManager.registerListener(stabilizer, gyroscope,
+                    SensorManager.SENSOR_DELAY_FASTEST, cameraHandler)) {
+                stabilizer.setEnabled(gyroStabilizationEnabled);
+                gyroStabilizer = stabilizer;
+                gyroStabilizationAvailable = true;
+            }
+        } catch (Exception e) {
+            gyroStabilizer = null;
+            gyroStabilizationAvailable = false;
+            notifyError("Camera4 gyro stabilization unavailable: " + e.getMessage());
+        }
+    }
+
+    private void stopGyroStabilizer() {
+        Camera4GyroStabilizer current = gyroStabilizer;
+        if (current != null && sensorManager != null) sensorManager.unregisterListener(current);
+        gyroStabilizer = null;
+        gyroStabilizationAvailable = false;
+    }
+
+    @Override public boolean isGyroStabilizationAvailable() {
+        return gyroStabilizationAvailable;
+    }
+
+    @Override public boolean isGyroStabilizationEnabled() {
+        return gyroStabilizationAvailable && gyroStabilizationEnabled;
+    }
+
+    @Override public void setGyroStabilizationEnabled(boolean enabled) {
+        if (enabled && !gyroStabilizationAvailable) {
+            notifyError("Camera4 gyro stabilization is unavailable: sensor or calibration data missing.");
+            return;
+        }
+        gyroStabilizationEnabled = enabled;
+        camera4Preferences.edit().putBoolean("gyro_stabilization_enabled", enabled).apply();
+        Camera4GyroStabilizer current = gyroStabilizer;
+        if (current != null) current.setEnabled(enabled);
     }
 
     private void startGpuPipeline() {
@@ -163,6 +263,8 @@ public final class Camera4Backend implements CameraBackend {
                 }
             }
         });
+        Camera4GyroStabilizer stabilizer = gyroStabilizer;
+        if (stabilizer != null) gpuPipeline.setFrameTransformProvider(stabilizer::getTextureMatrix);
     }
 
     private void openSelectedCamera() {
@@ -351,6 +453,7 @@ public final class Camera4Backend implements CameraBackend {
                 gpuPipeline = null;
             }
         }
+        stopGyroStabilizer();
         capabilities.closeExternalCaptureResources();
         if (cameraThread != null) {
             cameraThread.quitSafely();
@@ -398,6 +501,7 @@ public final class Camera4Backend implements CameraBackend {
             if (!accepted) {
                 throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
             }
+            configureGyroStabilizer();
             startGpuPipeline();
             return true;
         } catch (Exception e) {
@@ -476,6 +580,7 @@ public final class Camera4Backend implements CameraBackend {
         selectedFps = fps;
         selectedHighSpeed = nextHighSpeed;
         selectedHighSpeedRange = highSpeedRange;
+        if (sizeChanged) configureGyroStabilizer();
         if (restart && cameraHandler != null) startGpuPipeline();
         else if (!selectedHighSpeed) applyCurrentSettings();
         return true;
