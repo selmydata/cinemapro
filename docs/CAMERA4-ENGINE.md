@@ -21,7 +21,7 @@ Camera4 is a parallel, experimental capture engine. It must not replace or silen
 
 - Consumes camera frames through an Android `SurfaceTexture` backed by an external OES texture.
 - Copies each incoming frame into a bounded ring of RGBA framebuffer textures.
-- Caps intermediate texture memory at approximately 48 MiB and uses one to three slots depending on frame dimensions.
+- Targets approximately 48 MiB of intermediate texture memory and uses one to three slots depending on frame dimensions. A single full-resolution slot is the minimum, so very high resolutions can exceed that target.
 - Renders the processed texture to a preview output Surface and/or a `MediaCodec` input Surface.
 - Applies the camera frame timestamp to encoder output through `eglPresentationTimeANDROID`.
 - Reports rendered throughput and an estimated skipped-frame count derived from camera timestamps.
