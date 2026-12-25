@@ -110,6 +110,8 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     private android.opengl.EGLSurface pbufferSurface = EGL14.EGL_NO_SURFACE;
     private android.opengl.EGLSurface previewEglSurface = EGL14.EGL_NO_SURFACE;
     private android.opengl.EGLSurface encoderEglSurface = EGL14.EGL_NO_SURFACE;
+    private boolean previewSwapIntervalConfigured;
+    private boolean encoderSwapIntervalConfigured;
 
     private SurfaceTexture cameraTexture;
     private Surface cameraInputSurface;
@@ -228,6 +230,8 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             destroyWindowSurface(encoderEglSurface);
             previewEglSurface = EGL14.EGL_NO_SURFACE;
             encoderEglSurface = EGL14.EGL_NO_SURFACE;
+            previewSwapIntervalConfigured = false;
+            encoderSwapIntervalConfigured = false;
             previewOutput = previewSurface;
             encoderOutput = encoderSurface;
             try {
@@ -456,6 +460,17 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             notifyError(eglFailure("eglMakeCurrent(output)").getMessage());
             return false;
         }
+        boolean intervalConfigured = encoder
+                ? encoderSwapIntervalConfigured : previewSwapIntervalConfigured;
+        if (!intervalConfigured) {
+            boolean unthrottled = EGL14.eglSwapInterval(eglDisplay, 0);
+            if (encoder) encoderSwapIntervalConfigured = true;
+            else previewSwapIntervalConfigured = true;
+            if (!unthrottled) {
+                notifyError("Camera4 EGL could not disable output vsync pacing; high-FPS output may be limited.");
+            }
+        }
+
         int[] width = new int[1];
         int[] height = new int[1];
         if (!EGL14.eglQuerySurface(eglDisplay, target, EGL14.EGL_WIDTH, width, 0)
