@@ -47,15 +47,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /** Camera2 preview, capability discovery, and MediaRecorder video capture. */
-public final class CameraController {
-    public interface Listener {
-        void onReady();
-        void onError(String message);
-        void onRecordingStarted();
-        void onRecordingStopped(String savedLocation);
-        void onImageCaptured(String savedLocation);
-        void onImageCaptureError(String message);
-    }
+public final class CameraController implements CameraBackend {
 
     private final Context context;
     private final CameraManager manager;
@@ -68,7 +60,7 @@ public final class CameraController {
     private String cameraId;
     private Surface previewSurface;
     private SurfaceHolder previewHolder;
-    private Listener listener;
+    private CameraBackend.Listener listener;
     private boolean closing;
     private Size requestedPreviewBufferSize;
     private boolean previewBufferReady;
@@ -128,11 +120,11 @@ public final class CameraController {
         manager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
     }
 
-    public void open(SurfaceHolder holder, Listener callback) {
+    public void open(SurfaceHolder holder, CameraBackend.Listener callback) {
         open(holder, null, callback);
     }
 
-    public void open(SurfaceHolder holder, String preferredCameraId, Listener callback) {
+    public void open(SurfaceHolder holder, String preferredCameraId, CameraBackend.Listener callback) {
         previewHolder = holder;
         previewSurface = holder == null ? null : holder.getSurface();
         listener = callback;
