@@ -1027,7 +1027,7 @@ public final class MainActivity extends Activity {
     private void showOptionPanel(String title, String[] choices, String original,
             java.util.function.Consumer<String> result) {
         LinearLayout workspace = findViewById(R.id.right_workspace);
-        LinearLayout settings = findViewById(R.id.settings_panel);
+        ScrollView settings = findViewById(R.id.settings_panel);
         LinearLayout actions = findViewById(R.id.capture_actions);
         if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
         activePanelOriginal = original;
@@ -1133,7 +1133,7 @@ public final class MainActivity extends Activity {
 
     private void closeOptionPanel() {
         LinearLayout workspace = findViewById(R.id.right_workspace);
-        LinearLayout settings = findViewById(R.id.settings_panel);
+        ScrollView settings = findViewById(R.id.settings_panel);
         if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
         activeOptionPanel = null;
         activePanelResult = null;
