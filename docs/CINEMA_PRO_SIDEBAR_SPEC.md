@@ -1,28 +1,40 @@
 # Cinema Pro sidebar settings specification
 
 ## Decisions
-- Settings open in the existing right-hand sidebar; the viewfinder and capture actions remain visible.
-- Changes apply live to the camera preview while a panel is open.
-- Every option panel has persistent CANCEL and SET actions.
-- SET accepts the pending selection. CANCEL restores the value captured when the panel opened.
-- Navigation supports a back arrow and a rightward swipe gesture.
+- Camera settings and the project action menu open in the existing right-hand sidebar; the viewfinder and capture actions remain visible.
+- Changes to camera settings apply live to the camera preview while a panel is open.
+- Every selector has persistent CANCEL and SET actions.
+- SET keeps the current pending selection. CANCEL restores the value captured when the panel opened.
+- Navigation supports a back arrow, a rightward swipe gesture, and the system Back action.
+- Camera changes that require a session restart remain subject to Camera2 session readiness and recording restrictions.
 
 ## Visual language
-Use a near-black panel surface (#101114), near-black selected rows (#050607), primary text (#E8E8E8), secondary text (#BFC1C4), and warm amber selection accents (#E8B64C). Keep rows compact and dividers subtle. Avoid gradients, rounded cards, and oversized controls.
+Use a near-black panel surface (#101114), near-black selected rows (#050607), primary text (#E8E8E8), secondary text (#BFC1C4), muted metadata (#858A90), and warm amber selection accents (#E8B64C). Keep rows compact and dividers subtle. Avoid gradients, rounded cards, and oversized controls.
+
+## Tile hierarchy
+Every camera tile uses the same three-level information hierarchy:
+1. Control name, with a compact right-facing chevron.
+2. Current value, highlighted in amber.
+3. Muted functional hint describing the control (output size, frame rate, sensor sensitivity, color balance, and so on).
+
+All nine tiles use this treatment: Resolution, FPS, LOOK, Aspect, Lens, ISO, WB, Shutter, and Focus.
 
 ## Panel inventory
-- LOOK: vertical selector containing only Camera2 effects advertised by the active camera. These are camera effects, not Sony VENICE CS LUTs.
-- FPS: only frame rates supported by the selected camera, output size, and recording configuration.
-- LENS: discovered camera choices with focal length, aperture, and camera ID details where available.
-- ISO: AUTO and supported manual sensor sensitivity values.
-- WHITE BALANCE: AUTO and supported AWB presets; Kelvin/tint controls are future work until the camera pipeline supports them.
-- SHUTTER: AUTO and supported manual exposure times, bounded by sensor exposure range and selected frame period.
-- FOCUS: AF and supported manual focus distances.
-- ASPECT: 16:9, 21:9, 1.59:1, 65:24, 4:3, and 4:3 Full Sensor. Unsupported crop/stream combinations must not be represented as working sensor modes.
-- RESOLUTION: supported MediaRecorder output sizes; changing resolution may require a compatible frame-rate change and capture-session reconfiguration.
+- LOOK: vertical selector containing only Camera2 effects advertised by the active camera. Include a short effect description. These are camera effects, not Sony VENICE CS LUTs.
+- RESOLUTION: supported MediaRecorder output sizes, with dimensions and compatible frame rates.
+- FPS: only frame rates supported by the selected camera, output size, and recording configuration. Show the active output size as supporting detail.
+- LENS: discovered camera choices with focal lengths, aperture, active-array dimensions, and camera ID details where advertised. Selecting a lens previews the camera switch; cancellation restores the previous camera, including a deferred restore if the device is still reopening.
+- ISO: AUTO and supported manual sensor sensitivity values. When manual sensor control is unavailable, show AUTO with the capability limitation rather than opening a legacy dialog.
+- WHITE BALANCE: AUTO and supported AWB presets with descriptions. Kelvin/tint controls remain future work until supported by the camera pipeline.
+- SHUTTER: AUTO and supported manual exposure times, bounded by sensor exposure range and the selected frame period. When manual sensor control is unavailable, show AUTO with the limitation.
+- FOCUS: AF and supported manual focus distances. When manual focus is unavailable, show AF and the limitation.
+- ASPECT: 16:9, 21:9, 1.59:1, 65:24, 4:3, and 4:3 Full Sensor. Display the sensor-array ratio when Camera2 reports it. These are preview framing guides, not a claim that every output stream is physically read out at that aspect ratio.
+
+## Project action panel
+The + menu also uses the sidebar. It provides Project Settings, Cinema Library, Frame Lines, and Audio Recording. Audio on/off uses the same live-preview selector transaction. Project naming uses an inline text editor in the sidebar with CANCEL and SET. The media library remains a content browser rather than a camera-setting selector.
 
 ## Transaction semantics
-Capture the displayed active value when the panel opens. A changed choice is applied immediately. SET closes the panel and keeps the new value. CANCEL, the back arrow, or swipe-back reapplies the captured value and closes the panel. Camera session limitations and recording-time restrictions remain authoritative.
+Capture the displayed active value when the panel opens. A changed choice is applied immediately. SET closes the panel and keeps the new value. CANCEL, the back arrow, a rightward swipe, or system Back reapplies the captured value and closes the panel. For lens switches that are still in progress, restore the original camera after the current reopen completes. Camera session limitations and recording-time restrictions remain authoritative.
 
 ## Architecture
-The existing Java/XML screen remains the foundation. The settings sidebar hosts a grid state and dedicated option-panel state; capture actions are outside that state switch. Camera4 Engine is explicitly out of scope. Advanced Kelvin/tint, shutter angle, focus peaking, and custom LUT support are not claimed by this first implementation.
+The existing Java/XML screen remains the foundation. The settings sidebar hosts a grid state and dedicated option-panel state; capture actions are outside that state switch. Camera4 Engine is explicitly out of scope. Advanced Kelvin/tint, shutter angle, focus peaking, and custom LUT support are not claimed by this implementation.
