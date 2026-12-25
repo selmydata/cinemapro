@@ -308,6 +308,9 @@ public final class Camera4Backend implements CameraBackend {
         }
 
         gyroStabilizationEnabled = enabled;
+        if (gpuPipeline != null) {
+            gpuPipeline.setFrameTransformProvider(enabled ? current::getTextureMatrix : null);
+        }
         camera4Preferences.edit().putBoolean("gyro_stabilization_enabled", enabled).apply();
     }
 
@@ -342,7 +345,11 @@ public final class Camera4Backend implements CameraBackend {
             }
         });
         Camera4GyroStabilizer stabilizer = gyroStabilizer;
-        if (stabilizer != null) gpuPipeline.setFrameTransformProvider(stabilizer::getTextureMatrix);
+        if (stabilizer != null && gyroStabilizationEnabled) {
+            gpuPipeline.setFrameTransformProvider(stabilizer::getTextureMatrix);
+        } else {
+            gpuPipeline.setFrameTransformProvider(null);
+        }
     }
 
     private void openSelectedCamera() {
