@@ -218,12 +218,18 @@ public final class CameraController implements CameraBackend {
         if (!supported) return Collections.emptyList();
 
         Size[] highSpeedSizes = streamMap.getHighSpeedVideoSizes();
-        if (highSpeedSizes == null || highSpeedSizes.length == 0) return Collections.emptyList();
-        List<Size> normalEncoderSizes = getSupportedVideoSizes();
-        List<Size> processedSizes = getExternalCaptureSizes();
+        Size[] textureSizes = streamMap.getOutputSizes(SurfaceTexture.class);
+        Size[] recorderSizes = streamMap.getOutputSizes(MediaRecorder.class);
+        if (highSpeedSizes == null || highSpeedSizes.length == 0
+                || textureSizes == null || recorderSizes == null) {
+            return Collections.emptyList();
+        }
+        List<Size> textureOutputs = Arrays.asList(textureSizes);
+        List<Size> recorderOutputs = Arrays.asList(recorderSizes);
         List<Size> result = new ArrayList<>();
         for (Size size : highSpeedSizes) {
-            if (normalEncoderSizes.contains(size) && processedSizes.contains(size)) {
+            if (textureOutputs.contains(size) && recorderOutputs.contains(size)
+                    && encoderSupportsSize(size)) {
                 result.add(size);
             }
         }
