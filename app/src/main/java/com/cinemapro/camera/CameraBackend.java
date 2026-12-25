@@ -67,4 +67,5 @@ public interface CameraBackend {
     default boolean isGyroStabilizationAvailable() { return false; }
     default boolean isGyroStabilizationEnabled() { return false; }
     default void setGyroStabilizationEnabled(boolean enabled) { }
+    default String getCamera4Diagnostics() { return "Camera4 diagnostics are unavailable."; }
 }
