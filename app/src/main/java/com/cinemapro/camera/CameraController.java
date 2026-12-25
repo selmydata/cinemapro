@@ -203,6 +203,82 @@ public final class CameraController implements CameraBackend {
         return result;
     }
 
+    List<Size> getExternalHighSpeedCaptureSizes() {
+        if (streamMap == null || characteristics == null) return Collections.emptyList();
+        int[] capabilities = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+        boolean supported = false;
+        if (capabilities != null) {
+            for (int value : capabilities) {
+                if (value == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO) {
+                    supported = true;
+                    break;
+                }
+            }
+        }
+        if (!supported) return Collections.emptyList();
+
+        Size[] highSpeedSizes = streamMap.getHighSpeedVideoSizes();
+        if (highSpeedSizes == null || highSpeedSizes.length == 0) return Collections.emptyList();
+        List<Size> normalEncoderSizes = getSupportedVideoSizes();
+        List<Size> processedSizes = getExternalCaptureSizes();
+        List<Size> result = new ArrayList<>();
+        for (Size size : highSpeedSizes) {
+            if (normalEncoderSizes.contains(size) && processedSizes.contains(size)) {
+                result.add(size);
+            }
+        }
+        Collections.sort(result, new Comparator<Size>() {
+            @Override public int compare(Size a, Size b) {
+                long areaA = (long) a.getWidth() * a.getHeight();
+                long areaB = (long) b.getWidth() * b.getHeight();
+                return Long.compare(areaB, areaA);
+            }
+        });
+        return result;
+    }
+
+    List<Range<Integer>> getExternalHighSpeedFrameRates(Size size) {
+        if (streamMap == null || size == null
+                || !getExternalHighSpeedCaptureSizes().contains(size)) {
+            return Collections.emptyList();
+        }
+        Range<Integer>[] ranges;
+        try {
+            ranges = streamMap.getHighSpeedVideoFpsRangesFor(size);
+        } catch (IllegalArgumentException e) {
+            return Collections.emptyList();
+        }
+        if (ranges == null || ranges.length == 0) return Collections.emptyList();
+        List<Range<Integer>> result = new ArrayList<>();
+        for (Range<Integer> range : ranges) {
+            // Offer only fixed-rate modes. Variable ranges can change the actual captured
+            // rate with exposure and must not be presented as a guaranteed constant FPS.
+            int fps = range.getUpper();
+            if (range.getLower().equals(range.getUpper()) && fps >= 120
+                    && encoderSupportsRate(size, fps) && !result.contains(range)) {
+                result.add(range);
+            }
+        }
+        Collections.sort(result, (a, b) -> Integer.compare(a.getUpper(), b.getUpper()));
+        return result;
+    }
+
+    boolean supportsExternalEncoderRate(Size size, int fps) {
+        return size != null && fps > 0 && encoderSupportsRate(size, fps);
+    }
+
+    void setExternalHighSpeedMode(Size size, int fps) {
+        if (size == null || !getExternalHighSpeedCaptureSizes().contains(size)
+                || !getExternalHighSpeedFrameRates(size).stream()
+                        .anyMatch(range -> range.getLower() == fps && range.getUpper() == fps)
+                || !configurePreviewBufferSize(size)) {
+            throw new IllegalArgumentException("Unsupported Camera4 high-speed video mode.");
+        }
+        selectedSize = size;
+        selectedFps = fps;
+        selectedFpsRange = null;
+    }
+
     Surface getExternalStillCaptureSurface() {
         return imageReader == null ? null : imageReader.getSurface();
     }
