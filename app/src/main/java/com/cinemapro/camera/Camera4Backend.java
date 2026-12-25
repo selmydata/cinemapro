@@ -123,20 +123,21 @@ public final class Camera4Backend implements CameraBackend {
         try {
             capabilities.initializeForExternalCapture(holder, preferredCameraId, listener);
             cameraId = capabilities.getCurrentCameraId();
-            List<Size> sizes = capabilities.getExternalCaptureSizes();
+            List<Size> sizes = getSupportedVideoSizes();
             if (sizes.isEmpty()) {
                 throw new IllegalStateException(
-                        "No video size is supported by both SurfaceTexture and the AVC encoder.");
+                        "No SurfaceTexture output has a supported AVC encoder mode.");
             }
-            Size initial = capabilities.getDefaultVideoSize();
-            if (initial == null || !sizes.contains(initial)) initial = sizes.get(0);
-            int fps = capabilities.getSupportedFrameRates(initial).isEmpty()
-                    ? 0 : capabilities.getMaxFrameRate(initial);
-            if (fps <= 0 || !capabilities.setVideoMode(initial, fps)) {
+            selectedSize = capabilities.getSelectedVideoSize();
+            if (selectedSize == null || !sizes.contains(selectedSize)) selectedSize = sizes.get(0);
+            List<Integer> rates = getSupportedFrameRates(selectedSize);
+            selectedFps = rates.isEmpty() ? 0 : capabilities.getSelectedFrameRate();
+            if (selectedFps <= 0 || !rates.contains(selectedFps)) {
+                selectedFps = getMaxFrameRate(selectedSize);
+            }
+            if (selectedFps <= 0 || !setVideoMode(selectedSize, selectedFps)) {
                 throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
             }
-            selectedSize = initial;
-            selectedFps = fps;
 
             cameraThread = new HandlerThread("CinemaProCamera4Capture");
             cameraThread.start();
@@ -620,7 +621,7 @@ public final class Camera4Backend implements CameraBackend {
             selectedHighSpeed = selectedHighSpeedRange != null;
             boolean accepted = selectedHighSpeed
                     ? setCapabilityHighSpeedMode(selectedSize, selectedFps)
-                    : capabilities.setVideoMode(selectedSize, selectedFps);
+                    : capabilities.setExternalVideoMode(selectedSize, selectedFps);
             if (!accepted) {
                 throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
             }
@@ -663,7 +664,7 @@ public final class Camera4Backend implements CameraBackend {
     }
     @Override public List<Integer> getSupportedFrameRates(Size size) {
         if (size == null || !getSupportedVideoSizes().contains(size)) return Collections.emptyList();
-        TreeSet<Integer> rates = new TreeSet<>(capabilities.getSupportedFrameRates(size));
+        TreeSet<Integer> rates = new TreeSet<>(capabilities.getExternalSupportedFrameRates(size));
         for (Range<Integer> range : capabilities.getExternalHighSpeedFrameRates(size)) {
             rates.add(range.getUpper());
         }
@@ -696,7 +697,7 @@ public final class Camera4Backend implements CameraBackend {
 
         boolean accepted = nextHighSpeed
                 ? setCapabilityHighSpeedMode(size, fps)
-                : capabilities.setVideoMode(size, fps);
+                : capabilities.setExternalVideoMode(size, fps);
         if (!accepted) {
             if (restart && cameraHandler != null) startGpuPipeline();
             return false;
