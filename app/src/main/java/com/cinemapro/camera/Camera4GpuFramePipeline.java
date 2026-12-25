@@ -93,7 +93,6 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
 
     private HandlerThread glThread;
     private Handler glHandler;
-    private boolean startRequested;
     private volatile boolean closeRequested;
     private volatile int expectedFrameRate;
     private final FloatBuffer vertexBuffer = ByteBuffer.allocateDirect(FULLSCREEN_QUAD.length * 4)
@@ -112,8 +111,8 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     private Surface previewOutput;
     private Surface encoderOutput;
     private int cameraTextureId;
-    private int externalCopyProgram;
-    private int outputProgram;
+    private ProgramInfo externalCopyProgram;
+    private ProgramInfo outputProgram;
     private int frameWidth;
     private int frameHeight;
     private FrameSlot[] frameSlots = new FrameSlot[0];
@@ -133,6 +132,23 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
         FrameSlot(int textureId, int framebufferId) {
             this.textureId = textureId;
             this.framebufferId = framebufferId;
+        }
+    }
+
+    private static final class ProgramInfo {
+        final int id;
+        final int positionLocation;
+        final int textureLocation;
+        final int matrixLocation;
+        final int samplerLocation;
+
+        ProgramInfo(int id, int positionLocation, int textureLocation,
+                    int matrixLocation, int samplerLocation) {
+            this.id = id;
+            this.positionLocation = positionLocation;
+            this.textureLocation = textureLocation;
+            this.matrixLocation = matrixLocation;
+            this.samplerLocation = samplerLocation;
         }
     }
 
@@ -168,7 +184,6 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
         this.listener = listener;
 
         synchronized (stateLock) {
-            startRequested = true;
             glThread = new HandlerThread("Camera4GpuFramePipeline");
             glThread.start();
             glHandler = new Handler(glThread.getLooper());
@@ -384,7 +399,10 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             makeCurrent(pbufferSurface);
 
             receivedFrames++;
-            if (rendered) renderedFrames++;
+            if (rendered) {
+                renderedFrames++;
+                statsWindowFrames++;
+            }
             dispatchStatisticsIfDue();
             checkGl("processing camera frame");
         } catch (Exception e) {
@@ -420,34 +438,30 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
         return true;
     }
 
-    private void draw(int program, int textureTarget, int textureId, float[] textureMatrix) {
-        GLES20.glUseProgram(program);
+    private void draw(ProgramInfo program, int textureTarget, int textureId,
+                      float[] textureMatrix) {
+        GLES20.glUseProgram(program.id);
         FloatBuffer vertices = vertexBuffer;
         vertices.clear();
         vertices.put(FULLSCREEN_QUAD).position(0);
 
-        int positionLocation = GLES20.glGetAttribLocation(program, "aPosition");
-        int textureLocation = GLES20.glGetAttribLocation(program, "aTexCoord");
-        int matrixLocation = GLES20.glGetUniformLocation(program, "uTexMatrix");
-        int samplerLocation = GLES20.glGetUniformLocation(program, "uTexture");
-
         vertices.position(0);
-        GLES20.glEnableVertexAttribArray(positionLocation);
-        GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT,
+        GLES20.glEnableVertexAttribArray(program.positionLocation);
+        GLES20.glVertexAttribPointer(program.positionLocation, 2, GLES20.GL_FLOAT,
                 false, 4 * 4, vertices);
         vertices.position(2);
-        GLES20.glEnableVertexAttribArray(textureLocation);
-        GLES20.glVertexAttribPointer(textureLocation, 2, GLES20.GL_FLOAT,
+        GLES20.glEnableVertexAttribArray(program.textureLocation);
+        GLES20.glVertexAttribPointer(program.textureLocation, 2, GLES20.GL_FLOAT,
                 false, 4 * 4, vertices);
 
-        GLES20.glUniformMatrix4fv(matrixLocation, 1, false, textureMatrix, 0);
+        GLES20.glUniformMatrix4fv(program.matrixLocation, 1, false, textureMatrix, 0);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(textureTarget, textureId);
-        GLES20.glUniform1i(samplerLocation, 0);
+        GLES20.glUniform1i(program.samplerLocation, 0);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
 
-        GLES20.glDisableVertexAttribArray(positionLocation);
-        GLES20.glDisableVertexAttribArray(textureLocation);
+        GLES20.glDisableVertexAttribArray(program.positionLocation);
+        GLES20.glDisableVertexAttribArray(program.textureLocation);
         GLES20.glBindTexture(textureTarget, 0);
     }
 
@@ -474,7 +488,6 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     private void dispatchStatisticsIfDue() {
         long nowNs = System.nanoTime();
         if (statsWindowStartNs == 0L) statsWindowStartNs = nowNs;
-        statsWindowFrames++;
         if (statsWindowFrames < 30L && nowNs - statsWindowStartNs < 1_000_000_000L) {
             return;
         }
@@ -496,7 +509,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
         }
     }
 
-    private static int createProgram(String vertexSource, String fragmentSource) {
+    private static ProgramInfo createProgram(String vertexSource, String fragmentSource) {
         int vertex = compileShader(GLES20.GL_VERTEX_SHADER, vertexSource);
         int fragment = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSource);
         int program = GLES20.glCreateProgram();
@@ -513,7 +526,15 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             GLES20.glDeleteProgram(program);
             throw new IllegalStateException("GLES program link failed: " + log);
         }
-        return program;
+        int position = GLES20.glGetAttribLocation(program, "aPosition");
+        int texture = GLES20.glGetAttribLocation(program, "aTexCoord");
+        int matrix = GLES20.glGetUniformLocation(program, "uTexMatrix");
+        int sampler = GLES20.glGetUniformLocation(program, "uTexture");
+        if (position < 0 || texture < 0 || matrix < 0 || sampler < 0) {
+            GLES20.glDeleteProgram(program);
+            throw new IllegalStateException("Required GLES shader input was optimized out.");
+        }
+        return new ProgramInfo(program, position, texture, matrix, sampler);
     }
 
     private static int compileShader(int type, String source) {
@@ -580,13 +601,13 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             GLES20.glDeleteTextures(1, new int[]{cameraTextureId}, 0);
             cameraTextureId = 0;
         }
-        if (externalCopyProgram != 0) {
-            GLES20.glDeleteProgram(externalCopyProgram);
-            externalCopyProgram = 0;
+        if (externalCopyProgram != null) {
+            GLES20.glDeleteProgram(externalCopyProgram.id);
+            externalCopyProgram = null;
         }
-        if (outputProgram != 0) {
-            GLES20.glDeleteProgram(outputProgram);
-            outputProgram = 0;
+        if (outputProgram != null) {
+            GLES20.glDeleteProgram(outputProgram.id);
+            outputProgram = null;
         }
 
         if (cameraInputSurface != null) {
@@ -599,6 +620,10 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             cameraTexture = null;
         }
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+            if (eglContext != EGL14.EGL_NO_CONTEXT) {
+                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE,
+                        EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+            }
             if (pbufferSurface != EGL14.EGL_NO_SURFACE) {
                 EGL14.eglDestroySurface(eglDisplay, pbufferSurface);
                 pbufferSurface = EGL14.EGL_NO_SURFACE;
