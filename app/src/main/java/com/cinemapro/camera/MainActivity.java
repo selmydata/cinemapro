@@ -519,8 +519,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < rates.size(); i++) {
             int rate = rates.get(i);
             choices[i] = rate + " FPS";
-            details[i] = "Available at " + CameraController.formatSize(selectedSize)
-                    + " · standard Camera2 recording session";
+            details[i] = "Available at " + CameraController.formatSize(selectedSize);
         }
         String original = parseFps() + " FPS";
         showOptionPanel("FRAME RATE", choices, details, original, value -> {
