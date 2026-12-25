@@ -40,19 +40,29 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     public static final class FrameStatistics {
         public final long receivedFrames;
         public final long renderedFrames;
+        public final long previewFrames;
+        public final long encoderSurfaceFrames;
         public final long estimatedSkippedFrames;
         public final long lastCameraTimestampNs;
         public final double renderedFramesPerSecond;
+        public final double previewFramesPerSecond;
+        public final double encoderSurfaceFramesPerSecond;
         public final int textureBufferCount;
 
-        FrameStatistics(long receivedFrames, long renderedFrames, long estimatedSkippedFrames,
+        FrameStatistics(long receivedFrames, long renderedFrames, long previewFrames,
+                        long encoderSurfaceFrames, long estimatedSkippedFrames,
                         long lastCameraTimestampNs, double renderedFramesPerSecond,
+                        double previewFramesPerSecond, double encoderSurfaceFramesPerSecond,
                         int textureBufferCount) {
             this.receivedFrames = receivedFrames;
             this.renderedFrames = renderedFrames;
+            this.previewFrames = previewFrames;
+            this.encoderSurfaceFrames = encoderSurfaceFrames;
             this.estimatedSkippedFrames = estimatedSkippedFrames;
             this.lastCameraTimestampNs = lastCameraTimestampNs;
             this.renderedFramesPerSecond = renderedFramesPerSecond;
+            this.previewFramesPerSecond = previewFramesPerSecond;
+            this.encoderSurfaceFramesPerSecond = encoderSurfaceFramesPerSecond;
             this.textureBufferCount = textureBufferCount;
         }
     }
@@ -127,10 +137,14 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
 
     private long receivedFrames;
     private long renderedFrames;
+    private long previewFrames;
+    private long encoderSurfaceFrames;
     private long estimatedSkippedFrames;
     private long lastCameraTimestampNs;
     private long statsWindowStartNs;
     private long statsWindowFrames;
+    private long statsWindowPreviewFrames;
+    private long statsWindowEncoderFrames;
 
     private static final class FrameSlot {
         final int textureId;
@@ -430,19 +444,28 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
                 if (supplied != null && supplied.length == 16) outputTextureMatrix = supplied;
             }
 
-            boolean rendered = false;
+            boolean previewRendered = false;
+            boolean encoderRendered = false;
             if (previewEglSurface != EGL14.EGL_NO_SURFACE) {
-                rendered |= renderToSurface(previewEglSurface, slot, false, timestampNs,
+                previewRendered = renderToSurface(previewEglSurface, slot, false, timestampNs,
                         outputTextureMatrix);
             }
             if (encoderEglSurface != EGL14.EGL_NO_SURFACE) {
-                rendered |= renderToSurface(encoderEglSurface, slot, true, timestampNs,
+                encoderRendered = renderToSurface(encoderEglSurface, slot, true, timestampNs,
                         outputTextureMatrix);
             }
             makeCurrent(pbufferSurface);
 
             receivedFrames++;
-            if (rendered) {
+            if (previewRendered) {
+                previewFrames++;
+                statsWindowPreviewFrames++;
+            }
+            if (encoderRendered) {
+                encoderSurfaceFrames++;
+                statsWindowEncoderFrames++;
+            }
+            if (previewRendered || encoderRendered) {
                 renderedFrames++;
                 statsWindowFrames++;
             }
@@ -546,11 +569,16 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
         if (statsWindowFrames < 30L && nowNs - statsWindowStartNs < 1_000_000_000L) {
             return;
         }
-        double fps = statsWindowFrames * 1_000_000_000.0
-                / Math.max(1L, nowNs - statsWindowStartNs);
+        long windowDurationNs = Math.max(1L, nowNs - statsWindowStartNs);
+        double fps = statsWindowFrames * 1_000_000_000.0 / windowDurationNs;
+        double previewFps = statsWindowPreviewFrames * 1_000_000_000.0 / windowDurationNs;
+        double encoderFps = statsWindowEncoderFrames * 1_000_000_000.0 / windowDurationNs;
         FrameStatistics statistics = new FrameStatistics(receivedFrames, renderedFrames,
-                estimatedSkippedFrames, lastCameraTimestampNs, fps, frameSlots.length);
+                previewFrames, encoderSurfaceFrames, estimatedSkippedFrames,
+                lastCameraTimestampNs, fps, previewFps, encoderFps, frameSlots.length);
         statsWindowFrames = 0L;
+        statsWindowPreviewFrames = 0L;
+        statsWindowEncoderFrames = 0L;
         statsWindowStartNs = nowNs;
         mainHandler.post(() -> {
             if (!closeRequested) listener.onStatistics(statistics);
