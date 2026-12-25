@@ -112,9 +112,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/media_icon"
+                    android:text="▥▥▥▥▥▥▥"
                     android:textColor="#BFC1C4"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/timecode_text"
@@ -122,7 +122,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
                     android:layout_marginEnd="14dp"
-                    android:text="@string/timecode_initial"
+                    android:text="00:00:00:00"
                     android:textColor="#E8E8E8"
                     android:textSize="15sp"
                     android:fontFamily="monospace" />
@@ -132,9 +132,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="@string/camera_starting"
+                    android:text="CAMERA STARTING"
                     android:textColor="#BFC1C4"
-                    android:textSize="12sp"
+                    android:textSize="9sp"
                     android:letterSpacing="0.04" />
 
                 <TextView
@@ -142,50 +142,49 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="@string/hdr_off"
+                    android:text="HDR OFF"
                     android:textColor="#BFC1C4"
-                    android:textSize="12sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:id="@+id/codec_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="@string/codec_h264"
+                    android:text="H.264"
                     android:textColor="#BFC1C4"
-                    android:textSize="12sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:id="@+id/battery_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="@string/battery_unknown"
+                    android:text="BAT --"
                     android:textColor="#BFC1C4"
-                    android:textSize="12sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:id="@+id/memory_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="14dp"
-                    android:text="@string/battery_unknown"
+                    android:text="APP --"
                     android:textColor="#BFC1C4"
-                    android:textSize="12sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/frame_lines_label"
+                    android:text="FRAME LINES 3×3"
                     android:textColor="#BFC1C4"
-                    android:textSize="12sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
         </HorizontalScrollView>
 
         <!-- The clip strip stays empty until real captured clips exist. -->
         <LinearLayout
             android:id="@+id/clip_tray"
-            android:minHeight="48dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1.05"
@@ -197,7 +196,6 @@
 
             <LinearLayout
                 android:id="@+id/clips_button"
-                android:minHeight="48dp"
                 android:layout_width="78dp"
                 android:layout_height="match_parent"
                 android:gravity="center"
@@ -207,16 +205,16 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/all_files_icon"
+                    android:text="▣"
                     android:textColor="#E8B64C"
                     android:textSize="18sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/all_files"
+                    android:text="ALL FILES"
                     android:textColor="#E8B64C"
-                    android:textSize="12sp"
+                    android:textSize="9sp"
                     android:letterSpacing="0.04" />
             </LinearLayout>
 
@@ -227,9 +225,9 @@
                 android:gravity="center_vertical"
                 android:layout_marginStart="3dp"
                 android:paddingStart="8dp"
-                android:text="@string/no_clips"
+                android:text="NO CLIPS RECORDED"
                 android:textColor="#686D73"
-                android:textSize="12sp"
+                android:textSize="10sp"
                 android:letterSpacing="0.05" />
         </LinearLayout>
     </LinearLayout>
@@ -263,7 +261,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="32dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -273,20 +271,18 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:gravity="center_vertical"
-                        android:text="@string/project_default"
+                        android:text="PROJECT 01"
                         android:textColor="#F2F2F2"
                         android:textSize="12sp"
                         android:letterSpacing="0.05" />
 
                     <TextView
                         android:id="@+id/menu_button"
-                        android:layout_width="48dp"
+                        android:layout_width="32dp"
                         android:layout_height="match_parent"
-                        android:minWidth="48dp"
-                        android:minHeight="48dp"
-                        android:contentDescription="@string/project_menu"
+                        android:contentDescription="Project menu"
                         android:gravity="center"
-                        android:text="@string/menu_icon"
+                        android:text="+"
                         android:textColor="#E8B64C"
                         android:textSize="25sp" />
                 </LinearLayout>
@@ -319,7 +315,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="28dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -328,16 +324,16 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:gravity="center_vertical"
-                        android:text="@string/clip_label"
+                        android:text="CLIP"
                         android:textColor="#BFC1C4"
-                        android:textSize="12sp" />
+                        android:textSize="10sp" />
 
                     <TextView
                         android:id="@+id/clip_number"
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:gravity="center"
-                        android:text="@string/clip_number_default"
+                        android:text="001"
                         android:textColor="#E8E8E8"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -404,14 +400,14 @@
             <TextView
                 android:id="@+id/grab_button"
                 android:layout_width="70dp"
-                android:layout_height="48dp"
+                android:layout_height="38dp"
                 android:layout_marginEnd="8dp"
                 android:background="@drawable/grab_button_bg"
-                android:contentDescription="@string/capture_frame"
+                android:contentDescription="Capture frame"
                 android:gravity="center"
-                android:text="@string/grab"
+                android:text="GRAB"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textSize="10sp"
                 android:letterSpacing="0.04" />
 
             <TextView
@@ -419,11 +415,11 @@
                 android:layout_width="68dp"
                 android:layout_height="68dp"
                 android:background="@drawable/record_button_bg"
-                android:contentDescription="@string/start_recording"
+                android:contentDescription="Start recording"
                 android:gravity="center"
-                android:text="@string/record"
+                android:text="REC"
                 android:textColor="#F05B50"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:letterSpacing="0.04" />
         </LinearLayout>
     </LinearLayout>
