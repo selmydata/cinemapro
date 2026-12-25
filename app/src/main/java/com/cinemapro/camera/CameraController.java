@@ -178,6 +178,12 @@ public final class CameraController implements CameraBackend {
         Size previousSize = selectedSize;
         int previousFps = selectedFps;
         loadExternalCameraCharacteristics(id);
+        // A camera-specific ImageReader cannot be reused after switching lenses, even when
+        // the two cameras expose an identically sized JPEG stream.
+        if (imageReader != null) {
+            imageReader.close();
+            imageReader = null;
+        }
         List<Size> sizes = getExternalCaptureSizes();
         Size nextSize = previousSize != null && sizes.contains(previousSize)
                 ? previousSize : (sizes.isEmpty() ? null : sizes.get(0));
