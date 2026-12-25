@@ -29,6 +29,7 @@ public abstract class CameraEngine implements CameraBackend {
     }
 
     @Override public final void close() { backend.close(); }
+    @Override public final void close(Runnable onClosed) { backend.close(onClosed); }
     @Override public final List<String> getAvailableLensIds() { return backend.getAvailableLensIds(); }
     @Override public final String getCurrentCameraId() { return backend.getCurrentCameraId(); }
     @Override public final String getCurrentLensLabel() { return backend.getCurrentLensLabel(); }
