@@ -1,15 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#08090B"
+    android:background="#050505"
     android:orientation="horizontal">
 
-    <!-- Main camera area: viewfinder, status strip, and clip browser. -->
     <LinearLayout
         android:id="@+id/left_workspace"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="3.35"
+        android:background="#000000"
         android:orientation="vertical">
 
         <FrameLayout
@@ -17,9 +18,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="6.25"
-            android:background="#050607"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
+            android:background="#000000">
 
             <SurfaceView
                 android:id="@+id/camera_preview"
@@ -51,19 +50,18 @@
                 android:background="#F0000000"
                 android:visibility="gone" />
 
-            <!-- 3x3 framing guides, drawn inside the selected aspect ratio. -->
             <FrameLayout
                 android:id="@+id/frame_lines"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clickable="false"
-                android:focusable="false">
+                android:focusable="false"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:orientation="horizontal">
-
                     <View
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
@@ -90,7 +88,6 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:orientation="vertical">
-
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
@@ -115,13 +112,12 @@
             </FrameLayout>
         </FrameLayout>
 
-        <!-- Camera status and recording metadata. Unknown values stay unavailable. -->
         <HorizontalScrollView
             android:id="@+id/metadata_strip"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.95"
-            android:background="#17191C"
+            android:layout_weight="0.80"
+            android:background="#080808"
             android:fillViewport="false"
             android:overScrollMode="never"
             android:scrollbars="none">
@@ -131,116 +127,121 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="▥▥▥▥▥▥▥"
-                    android:textColor="#BFC1C4"
-                    android:textSize="11sp" />
+                android:paddingStart="5dp"
+                android:paddingEnd="3dp">
 
                 <TextView
                     android:id="@+id/timecode_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginEnd="14dp"
+                    android:layout_width="78dp"
+                    android:layout_height="match_parent"
+                    android:fontFamily="monospace"
+                    android:gravity="center_vertical"
+                    android:singleLine="true"
                     android:text="00:00:00:00"
                     android:textColor="#E8E8E8"
-                    android:textSize="15sp"
-                    android:fontFamily="monospace" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/status_text"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="14dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:paddingStart="5dp"
+                    android:paddingEnd="7dp"
+                    android:singleLine="true"
                     android:text="CAMERA STARTING"
-                    android:textColor="#BFC1C4"
-                    android:textSize="9sp"
-                    android:letterSpacing="0.04" />
+                    android:textColor="#A6A6A6"
+                    android:textSize="7sp" />
 
                 <TextView
                     android:id="@+id/hdr_readout"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="14dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="5dp"
+                    android:singleLine="true"
                     android:text="HDR OFF"
-                    android:textColor="#BFC1C4"
-                    android:textSize="10sp" />
+                    android:textColor="#B8B8B8"
+                    android:textSize="7sp" />
 
                 <TextView
                     android:id="@+id/codec_readout"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="14dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="5dp"
+                    android:singleLine="true"
                     android:text="H.264"
-                    android:textColor="#BFC1C4"
-                    android:textSize="10sp" />
+                    android:textColor="#B8B8B8"
+                    android:textSize="7sp" />
 
                 <TextView
                     android:id="@+id/battery_readout"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="14dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="5dp"
+                    android:singleLine="true"
                     android:text="BAT --"
-                    android:textColor="#BFC1C4"
-                    android:textSize="10sp" />
+                    android:textColor="#B8B8B8"
+                    android:textSize="7sp" />
 
                 <TextView
                     android:id="@+id/memory_readout"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="14dp"
-                    android:text="APP --"
-                    android:textColor="#BFC1C4"
-                    android:textSize="10sp" />
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="5dp"
+                    android:singleLine="true"
+                    android:text="Mem --"
+                    android:textColor="#B8B8B8"
+                    android:textSize="7sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="FRAME LINES 3×3"
-                    android:textColor="#BFC1C4"
-                    android:textSize="10sp" />
+                <include
+                    android:id="@+id/aspect_control"
+                    layout="@layout/control_item"
+                    android:layout_width="68dp"
+                    android:layout_height="match_parent" />
             </LinearLayout>
         </HorizontalScrollView>
 
-        <!-- The clip strip stays empty until real captured clips exist. -->
         <LinearLayout
             android:id="@+id/clip_tray"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1.05"
-            android:background="#0D0F11"
+            android:layout_weight="1.15"
+            android:background="#050505"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="0dp"
-            android:paddingEnd="0dp">
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:id="@+id/clips_button"
-                android:layout_width="78dp"
+                android:layout_width="48dp"
                 android:layout_height="match_parent"
+                android:background="#030303"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:background="#050607">
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="▣"
+                    android:gravity="center"
+                    android:text="ALL"
                     android:textColor="#E8B64C"
-                    android:textSize="18sp" />
-
+                    android:textSize="7sp" />
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="ALL FILES"
+                    android:gravity="center"
+                    android:text="FILES"
                     android:textColor="#E8B64C"
-                    android:textSize="9sp"
-                    android:letterSpacing="0.04" />
+                    android:textSize="7sp" />
             </LinearLayout>
 
             <HorizontalScrollView
@@ -259,19 +260,18 @@
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp" />
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp" />
             </HorizontalScrollView>
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Project and clip parameters occupy the right-hand column. -->
     <LinearLayout
         android:id="@+id/right_workspace"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:background="#101114"
+        android:background="#282828"
         android:orientation="vertical">
 
         <ScrollView
@@ -279,50 +279,52 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="3.15"
-            android:fillViewport="false"
+            android:background="#282828"
+            android:fillViewport="true"
             android:overScrollMode="never"
             android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="4dp">
+                android:background="#282828"
+                android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="18dp"
+                    android:background="#111111"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="2dp">
 
                     <TextView
                         android:id="@+id/project_title"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:ellipsize="end"
                         android:gravity="center_vertical"
-                        android:text="PROJECT 01"
-                        android:textColor="#F2F2F2"
-                        android:textSize="12sp"
-                        android:letterSpacing="0.05" />
+                        android:maxLines="1"
+                        android:text="Project 01"
+                        android:textColor="#D8D8D8"
+                        android:textSize="8sp" />
 
                     <TextView
                         android:id="@+id/menu_button"
-                        android:layout_width="32dp"
+                        android:layout_width="19dp"
                         android:layout_height="match_parent"
+                        android:background="@drawable/ic_menu"
                         android:contentDescription="Project menu"
                         android:gravity="center"
-                        android:text="+"
-                        android:textColor="#E8B64C"
-                        android:textSize="25sp" />
+                        android:text="" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="20dp"
+                    android:background="#282828"
                     android:orientation="horizontal">
 
                     <include
@@ -332,6 +334,73 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1" />
 
+                    <LinearLayout
+                        android:id="@+id/project_fps_control"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_margin="1dp"
+                        android:background="#050505"
+                        android:gravity="center_vertical"
+                        android:orientation="vertical"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="3dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="PROJECT FPS"
+                            android:textColor="#B8B8B8"
+                            android:textSize="6sp" />
+                        <TextView
+                            android:id="@+id/project_fps_value"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="AUTO"
+                            android:textColor="#E8B64C"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="13dp"
+                    android:background="#141414"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:text="CLIP"
+                        android:textColor="#B8B8B8"
+                        android:textSize="7sp" />
+                    <TextView
+                        android:id="@+id/clip_number"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:text="001"
+                        android:textColor="#E8B64C"
+                        android:textSize="8sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="21dp"
+                    android:orientation="horizontal">
+                    <include
+                        android:id="@+id/look_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
                     <include
                         android:id="@+id/fps_control"
                         layout="@layout/control_item"
@@ -340,55 +409,16 @@
                         android:layout_weight="1" />
                 </LinearLayout>
 
-                <include
-                    android:id="@+id/look_control"
-                    layout="@layout/control_item"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp" />
-
-                <include
-                    android:id="@+id/aspect_control"
-                    layout="@layout/control_item"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="28dp"
-                    android:gravity="center_vertical"
+                    android:layout_height="21dp"
                     android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:gravity="center_vertical"
-                        android:text="CLIP"
-                        android:textColor="#BFC1C4"
-                        android:textSize="10sp" />
-
-                    <TextView
-                        android:id="@+id/clip_number"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:text="001"
-                        android:textColor="#E8E8E8"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="54dp"
-                    android:orientation="horizontal">
-
                     <include
                         android:id="@+id/lens_control"
                         layout="@layout/control_item"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1" />
-
                     <include
                         android:id="@+id/iso_control"
                         layout="@layout/control_item"
@@ -399,16 +429,14 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="21dp"
                     android:orientation="horizontal">
-
                     <include
                         android:id="@+id/wb_control"
                         layout="@layout/control_item"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1" />
-
                     <include
                         android:id="@+id/shutter_control"
                         layout="@layout/control_item"
@@ -417,11 +445,22 @@
                         android:layout_weight="1" />
                 </LinearLayout>
 
-                <include
-                    android:id="@+id/focus_control"
-                    layout="@layout/control_item"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="54dp" />
+                    android:layout_height="21dp"
+                    android:orientation="horizontal">
+                    <include
+                        android:id="@+id/focus_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="#282828" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
 
@@ -430,36 +469,45 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="#17191C"
-            android:gravity="center"
+            android:background="#050505"
+            android:gravity="center_vertical|end"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
+            android:paddingStart="2dp"
+            android:paddingEnd="3dp">
+
+            <TextView
+                android:id="@+id/disp_button"
+                android:layout_width="25dp"
+                android:layout_height="24dp"
+                android:layout_marginEnd="1dp"
+                android:contentDescription="Show or hide display guides"
+                android:gravity="center"
+                android:text="DISP"
+                android:textColor="#E8B64C"
+                android:textSize="7sp" />
 
             <TextView
                 android:id="@+id/grab_button"
-                android:layout_width="70dp"
-                android:layout_height="38dp"
-                android:layout_marginEnd="8dp"
+                android:layout_width="39dp"
+                android:layout_height="21dp"
+                android:layout_marginEnd="3dp"
                 android:background="@drawable/grab_button_bg"
                 android:contentDescription="Capture frame"
                 android:gravity="center"
-                android:text="GRAB"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp"
-                android:letterSpacing="0.04" />
+                android:text="Grab"
+                android:textColor="#E8E8E8"
+                android:textSize="8sp" />
 
             <TextView
                 android:id="@+id/record_button"
-                android:layout_width="68dp"
-                android:layout_height="68dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
                 android:background="@drawable/record_button_bg"
                 android:contentDescription="Start recording"
                 android:gravity="center"
                 android:text="REC"
-                android:textColor="#F05B50"
-                android:textSize="11sp"
-                android:letterSpacing="0.04" />
+                android:textColor="#E75A50"
+                android:textSize="8sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

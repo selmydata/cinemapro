@@ -120,7 +120,7 @@ public final class MainActivity extends Activity {
         setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
         setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
         setControl(R.id.look_control, "LOOK", look, this::chooseLook);
-        setControl(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
+        setControl(R.id.aspect_control, "FRAME LINES", aspectRatio, this::chooseAspectRatio);
         setControl(R.id.lens_control, "LENS", lens, this::chooseLens);
         setControl(R.id.iso_control, "ISO", iso, this::chooseIso);
         setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
@@ -131,6 +131,12 @@ public final class MainActivity extends Activity {
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
         findViewById(R.id.record_button).setOnClickListener(v -> toggleRecording());
         findViewById(R.id.grab_button).setOnClickListener(v -> captureFrame());
+        findViewById(R.id.disp_button).setOnClickListener(v -> {
+            View lines = findViewById(R.id.frame_lines);
+            boolean visible = lines.getVisibility() != View.VISIBLE;
+            lines.setVisibility(visible ? View.VISIBLE : View.GONE);
+            v.setSelected(visible);
+        });
 
         preview.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder holder) {
@@ -176,6 +182,8 @@ public final class MainActivity extends Activity {
     private void refresh() {
         update(R.id.resolution_control, resolution);
         update(R.id.fps_control, fps);
+        TextView projectFpsValue = findViewById(R.id.project_fps_value);
+        if (projectFpsValue != null) projectFpsValue.setText(fps);
         update(R.id.look_control, look);
         update(R.id.aspect_control, aspectRatio);
         update(R.id.lens_control, lens);
@@ -265,9 +273,10 @@ public final class MainActivity extends Activity {
 
         TextView memory = findViewById(R.id.memory_readout);
         if (memory != null) {
-            Runtime runtime = Runtime.getRuntime();
-            long usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
-            memory.setText("APP " + usedMb + "MB");
+            android.os.StatFs storage = new android.os.StatFs(
+                    android.os.Environment.getExternalStorageDirectory().getAbsolutePath());
+            double availableGb = storage.getAvailableBytes() / (1024d * 1024d * 1024d);
+            memory.setText(String.format(Locale.US, "Mem %.1fGB", availableGb));
         }
 
         TextView clipNumber = findViewById(R.id.clip_number);
@@ -1654,38 +1663,26 @@ public final class MainActivity extends Activity {
 
     private void addReelItem(LinearLayout reel, MediaItem item) {
         FrameLayout tile = new FrameLayout(this);
-        tile.setBackgroundColor(0xFF22262A);
-        tile.setContentDescription(item.name);
+        tile.setBackgroundColor(0xFF222222);
+        tile.setContentDescription((item.video ? "Video: " : "Still frame: ") + item.name);
         ImageView thumbnail = new ImageView(this);
         thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        thumbnail.setBackgroundColor(0xFF22262A);
+        thumbnail.setBackgroundColor(0xFF222222);
         Bitmap bitmap = loadMediaThumbnail(item);
         if (bitmap != null) thumbnail.setImageBitmap(bitmap);
         tile.addView(thumbnail, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        TextView kind = new TextView(this);
-        kind.setText(item.video ? "VIDEO" : "FRAME");
-        kind.setTextColor(0xFFFFFFFF);
-        kind.setTextSize(8f);
-        kind.setLetterSpacing(0.06f);
-        kind.setPadding(dp(5), dp(2), dp(5), dp(2));
-        kind.setBackgroundColor(0xAA000000);
-        FrameLayout.LayoutParams kindParams = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.START);
-        tile.addView(kind, kindParams);
         tile.setOnClickListener(v -> openMediaItem(item));
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(104), dp(62));
-        params.setMargins(dp(4), dp(4), dp(4), dp(4));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(58), dp(24));
+        params.setMargins(dp(1), dp(1), dp(2), dp(1));
         reel.addView(tile, params);
     }
 
     private Bitmap loadMediaThumbnail(MediaItem item) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return getContentResolver().loadThumbnail(item.uri, new Size(dp(104), dp(62)), null);
+                return getContentResolver().loadThumbnail(item.uri, new Size(dp(58), dp(24)), null);
             }
             long id = ContentUris.parseId(item.uri);
             return item.video
