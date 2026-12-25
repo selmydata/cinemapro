@@ -46,17 +46,24 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
     private float principalY;
     private int sensorOrientationDegrees;
     private boolean frontFacing;
+    private final int frameWidth;
+    private final int frameHeight;
 
-    public Camera4GyroStabilizer(float[] intrinsics, int sensorOrientationDegrees,
-                                boolean frontFacing) {
+    public Camera4GyroStabilizer(float[] intrinsics, int frameWidth, int frameHeight,
+                                int sensorOrientationDegrees, boolean frontFacing) {
         if (intrinsics == null || intrinsics.length < 4
                 || intrinsics[0] <= 0f || intrinsics[1] <= 0f) {
             throw new IllegalArgumentException("Valid camera intrinsics are required.");
+        }
+        if (frameWidth <= 0 || frameHeight <= 0) {
+            throw new IllegalArgumentException("Frame dimensions must be positive.");
         }
         this.focalX = intrinsics[0];
         this.focalY = intrinsics[1];
         this.principalX = intrinsics[2];
         this.principalY = intrinsics[3];
+        this.frameWidth = frameWidth;
+        this.frameHeight = frameHeight;
         this.sensorOrientationDegrees = normalizeDegrees(sensorOrientationDegrees);
         this.frontFacing = frontFacing;
     }
@@ -176,26 +183,17 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
         };
         double[] homography = multiply3(multiply3(k, rotation), kInverse);
 
-        // Convert from pixel coordinates to normalized texture coordinates.
-        double[] scale = {
-                1.0 / focalX * focalX, 0.0, 0.0,
-                0.0, 1.0, 0.0,
-                0.0, 0.0, 1.0
-        };
-        // K is already expressed in the chosen frame's pixel coordinates. The normalized
-        // homography uses an explicit pixel-to-UV scale so non-square frames remain correct.
+        // Convert pixel-space homography to normalized top-left-origin texture coordinates.
         double[] pixelToUv = {
-                1.0 / (2.0 * principalX), 0.0, 0.0,
-                0.0, 1.0 / (2.0 * principalY), 0.0,
+                1.0 / frameWidth, 0.0, 0.0,
+                0.0, 1.0 / frameHeight, 0.0,
                 0.0, 0.0, 1.0
         };
         double[] uvToPixel = {
-                2.0 * principalX, 0.0, 0.0,
-                0.0, 2.0 * principalY, 0.0,
+                frameWidth, 0.0, 0.0,
+                0.0, frameHeight, 0.0,
                 0.0, 0.0, 1.0
         };
-        // Use width/height inferred from the principal point. Camera intrinsics are scaled to
-        // the selected recording resolution and principal points are near the image center.
         double[] normalized = multiply3(multiply3(pixelToUv, homography), uvToPixel);
         double[] centeredZoom = {
                 CROP_ZOOM, 0.0, (1.0 - CROP_ZOOM) * 0.5,
