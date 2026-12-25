@@ -4,46 +4,61 @@
 
 Camera4 is a parallel, experimental capture engine. It must not replace or silently mutate the stable Camera2 engine. Users can choose the engine explicitly, and each engine owns an independent backend and camera-session lifecycle.
 
-## Current foundation
+## Engine separation
 
-- `CameraBackend` defines the low-level camera operations consumed by the app.
-- `CameraEngine` owns one backend and presents the app-facing capture API.
-- `Camera2Engine` is the stable/default engine.
-- `Camera4Engine` is an isolated experimental engine with its own backend instance.
-- `CameraEngineFactory` creates the selected engine.
-- The engine choice is persisted in app preferences and may be changed only when recording is stopped.
-- Switching closes the active engine before opening the next one.
-- An explicitly selected engine that fails to open reports an error; the app does not silently fall back.
+- `Camera2Engine` remains the stable/default engine and continues to use the original `CameraController` capture and recording path.
+- `Camera4Engine` owns a dedicated `Camera4Backend`.
+- `Camera4Backend` owns its own `CameraDevice`, `CameraCaptureSession`, GPU pipeline and recording lifecycle.
+- The existing `CameraController` is reused only as a capability/settings and still-image helper for Camera4. Its external-capture initialization does not open a camera device or capture session.
+- The persisted engine selector cannot be changed while recording. An explicitly selected engine that fails to open reports the error; there is no silent fallback.
 
-## GPU frame-pipeline groundwork
+## GPU frame pipeline
 
-`Camera4GpuFramePipeline` is the first Camera4-only GPU processing component. It:
+`Camera4GpuFramePipeline` is a Camera4-only OpenGL ES 2.0 processing component. It:
 
-- Consumes camera frames through an Android `SurfaceTexture` backed by an external OES texture.
+- Accepts camera frames through an Android `SurfaceTexture` backed by an external OES texture.
 - Copies each incoming frame into a bounded ring of RGBA framebuffer textures.
 - Targets approximately 48 MiB of intermediate texture memory and uses one to three slots depending on frame dimensions. A single full-resolution slot is the minimum, so very high resolutions can exceed that target.
-- Renders the processed texture to a preview output Surface and/or a `MediaCodec` input Surface.
+- Renders the processed texture to the application preview Surface and/or the input Surface supplied by `MediaRecorder`.
 - Applies the camera frame timestamp to encoder output through `eglPresentationTimeANDROID`.
-- Reports rendered throughput and an estimated skipped-frame count derived from camera timestamps.
+- Reports rendered throughput and a timestamp-derived estimate of skipped camera frames.
 - Runs EGL and GLES work on a dedicated `HandlerThread`.
 
-The ring is bounded staging storage, not a way to increase sensor frame rate. It cannot create native frames that the sensor/ISP did not capture, and a deeper ring would add latency rather than improve a pipeline that cannot keep up. Requested FPS still has to be advertised by the camera capture capabilities, and the encoder must support the selected size/rate.
+The ring is bounded staging storage, not a way to increase sensor frame rate. It cannot create native frames that the sensor/ISP did not capture; a deeper ring would add latency rather than improve a pipeline that cannot keep up. Requested FPS must be advertised by the camera, and the selected resolution/FPS must be supported by the AVC encoder.
 
-**Integration status:** this component is not yet attached to Camera4's active camera session. The current selectable Camera4 backend still uses its own Camera2-backed `CameraController` instance. A dedicated Camera4 backend must attach the pipeline's returned input Surface to its camera repeating request, own the MediaCodec/MediaMuxer lifecycle, and close the camera session before shutting down the GPU pipeline. Until that integration lands, normal Camera4 preview and recording do not pass through this GPU component.
+## Active Camera4 capture path
 
-The current intermediate path is RGBA8/SDR. High-bit-depth/HDR output, motion warping, stabilization, and sensor-fusion processing remain separate follow-up work.
+1. Camera4 discovers video modes that are compatible with both a `SurfaceTexture` camera output and the AVC encoder.
+2. The GPU pipeline creates its camera input Surface.
+3. Camera4 creates an independent camera capture session targeting that input Surface. Regular modes also include the JPEG still-capture target.
+4. The pipeline copies and processes each incoming frame, then renders it to the visible preview.
+5. During recording, Camera4 prepares a `MediaRecorder` instance and attaches its input Surface as a second EGL output. The recorder encodes/muxes the GPU-rendered frames into MP4 and can include microphone audio.
+6. On stop, Camera4 detaches the recorder Surface from EGL before finalizing the MP4.
 
-## Important current limitation
+This stage uses `MediaRecorder` as the hardware encoder/muxer target. A lower-level `MediaCodec`/`MediaMuxer` implementation may replace it later for more explicit control over codec configuration, pacing and track synchronization.
 
-This remains staged infrastructure, not a completed Camera4 capture pipeline. Camera4 does not yet provide GPU-processed recording, gyroscope stabilization, custom frame warping, or additional native sensor frame-rate modes. Do not add experimental processing to `CameraController` or change Camera2's behavior to make Camera4 work.
+## Native high-speed capture
 
-## Planned implementation sequence
+Camera4 also discovers constrained high-speed modes when the camera advertises the high-speed video capability and the AVC encoder supports the same resolution/FPS. Only fixed FPS ranges of 120 FPS or higher are exposed as discrete choices.
 
-1. Implement a Camera4-specific backend that attaches the GPU pipeline's input Surface to an independent camera capture session and discovers the camera's high-speed capabilities.
-2. Add a dedicated `MediaCodec`/ `MediaMuxer` recording path that feeds the GPU encoder output Surface.
-3. Add timestamp-aligned gyroscope and device-orientation ingestion.
-4. Develop motion compensation and GPU frame warping, validating against actual camera metadata and sensor characteristics.
-5. Add explicit frame pacing/back-pressure policy and expose effective capture, rendered, and encoded FPS separately.
-6. Validate output latency, frame drops, thermals, stabilization, and encoded-frame crop from recorded footage on supported physical devices.
+For these modes Camera4 creates a constrained high-speed capture session and uses the platform-generated high-speed repeating request burst. The camera session targets only the GPU input Surface; the JPEG ImageReader is omitted because constrained high-speed sessions allow only preview/encoder-type outputs and support at most two output Surfaces. Still capture and manual sensor/post-processing controls are unavailable while this mode is selected. Camera2's normal mode list is unchanged.
 
-Each stage must remain independently reviewable. Camera4 stays experimental until device testing confirms the preview and encoded output agree.
+High-speed capture can still exceed the GPU or encoder's processing capacity. Camera4 must measure rendered throughput and timestamp gaps; it must not label a requested or advertised sensor rate as the achieved encoded frame rate without checking the recorded output.
+
+## Current limitations
+
+- The GPU shader currently passes frames through without stabilization, lens correction, color grading or motion warping.
+- The intermediate texture path is RGBA8/SDR. High-bit-depth/HDR output is not implemented.
+- Gyroscope synchronization and EIS crop/warp processing are not implemented.
+- Frame statistics are available from the GPU pipeline but are not yet displayed in a user-facing diagnostics panel.
+- Physical-device tests are still required for camera session combinations, 120/240 FPS availability, rendered/encoded frame rate, audio synchronization, latency, thermals and final recorded-footage crop.
+
+## Next implementation stages
+
+1. Add synchronized gyroscope/orientation ingestion and motion-compensation transforms.
+2. Add selectable GPU processing stages (stabilization, crop/warp, color pipeline) with preview/encoder parity.
+3. Expose capture FPS, rendered FPS, estimated drops and encode latency in a diagnostics view.
+4. Evaluate a dedicated `MediaCodec`/`MediaMuxer` implementation for explicit timestamp, bitrate, profile/level and track control.
+5. Validate actual encoded files on supported devices, including thermal soak and long-recording behavior.
+
+Each stage remains independently reviewable. Camera4 stays experimental until physical-device tests confirm stable preview, recording and output consistency.
