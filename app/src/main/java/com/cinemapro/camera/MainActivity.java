@@ -52,10 +52,11 @@ public final class MainActivity extends Activity {
     private static final String PREF_PROJECT_NAME = "project_name";
     private static final String PREF_AUDIO_ENABLED = "audio_enabled";
     private static final String PREF_CAMERA_ID = "camera_id";
+    private static final String PREF_CAMERA_ENGINE = "camera_engine";
     private static final String PREF_FOCUS = "focus_mode";
     private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
-    private CameraController camera;
+    private CameraEngine camera;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -301,9 +302,10 @@ public final class MainActivity extends Activity {
         if (!previewSurfaceReady || camera != null
                 || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
 
-        camera = new CameraController(this);
+        String selectedEngine = preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2);
+        camera = CameraEngineFactory.create(this, selectedEngine);
         String savedCameraId = preferences.getString(PREF_CAMERA_ID, null);
-        camera.open(preview.getHolder(), savedCameraId, new CameraController.Listener() {
+        camera.open(preview.getHolder(), savedCameraId, new CameraBackend.Listener() {
             @Override public void onReady() {
                 runOnUiThread(() -> {
                     if (deferredLensRestoreId != null) {
@@ -320,7 +322,7 @@ public final class MainActivity extends Activity {
                             deferredLensRestoreId = restoreId;
                         }
                     }
-                    status.setText("CAMERA READY");
+                    status.setText(cameraReadyStatus());
                     if (!initializedCameraMode) {
                         configureInitialVideoMode();
                         initializedCameraMode = true;
@@ -399,7 +401,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onImageCaptured(String savedLocation) {
                 runOnUiThread(() -> {
-                    status.setText(recording ? "RECORDING" : "CAMERA READY");
+                    status.setText(recording ? "RECORDING" : cameraReadyStatus());
                     refreshClipSummary();
                     String destination = savedLocation.startsWith("content://")
                             ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
@@ -1297,6 +1299,9 @@ public final class MainActivity extends Activity {
             current = lens;
         } else if ("AUDIO RECORDING".equals(title)) {
             current = audioEnabled ? "MICROPHONE ON" : "MICROPHONE OFF";
+        } else if ("CAMERA ENGINE".equals(title)) {
+            current = CameraEngineFactory.getDisplayName(
+                    preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2));
         } else {
             current = currentControlValue(title);
         }
@@ -1428,9 +1433,10 @@ public final class MainActivity extends Activity {
 
     private void showMenu() {
         String[] choices = new String[]{
-                "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
+                "CAMERA ENGINE", "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
         };
         String[] details = new String[]{
+                "Select Camera2 stable or Camera4 experimental capture",
                 "Rename the active recording project",
                 "Browse captured video clips and frame grabs",
                 "Show or hide the viewfinder composition guides",
@@ -1438,7 +1444,8 @@ public final class MainActivity extends Activity {
         };
         showOptionPanel("PROJECT MENU", choices, details, "", value -> {
             closeOptionPanel();
-            if ("PROJECT SETTINGS".equals(value)) showProject();
+            if ("CAMERA ENGINE".equals(value)) showCameraEngineSettings();
+            else if ("PROJECT SETTINGS".equals(value)) showProject();
             else if ("CINEMA LIBRARY".equals(value)) showClips();
             else if ("FRAME LINES".equals(value)) {
                 View lines = findViewById(R.id.frame_lines);
@@ -1447,6 +1454,48 @@ public final class MainActivity extends Activity {
                 showAudioSettings();
             }
         });
+    }
+
+    private void showCameraEngineSettings() {
+        String[] choices = new String[]{"CAMERA2", "CAMERA4"};
+        String[] details = new String[]{
+                "Stable engine using the existing Camera2 capture pipeline",
+                "Experimental parallel engine. It currently uses its own Camera2-backed session; advanced processing is not implemented yet"
+        };
+        String original = CameraEngineFactory.getDisplayName(
+                preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2));
+        showOptionPanel("CAMERA ENGINE", choices, details, original, value -> {
+            String engineId = "CAMERA4".equals(value)
+                    ? CameraEngineFactory.CAMERA4 : CameraEngineFactory.CAMERA2;
+            switchCameraEngine(engineId);
+        });
+    }
+
+    private void switchCameraEngine(String engineId) {
+        String nextEngine = CameraEngineFactory.normalizeEngineId(engineId);
+        String currentEngine = CameraEngineFactory.normalizeEngineId(
+                preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2));
+        if (nextEngine.equals(currentEngine)) return;
+        if (recording || (camera != null && camera.isRecording())) {
+            Toast.makeText(this, "Stop recording before switching camera engines.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (camera != null) {
+            camera.close();
+            camera = null;
+        }
+        preferences.edit().putString(PREF_CAMERA_ENGINE, nextEngine).apply();
+        initializedCameraMode = false;
+        pendingRecordingStart = false;
+        status.setText("SWITCHING ENGINE");
+        if (previewSurfaceReady) openIfReady();
+    }
+
+    private String cameraReadyStatus() {
+        return camera != null && camera.isExperimental()
+                ? "CAMERA4 READY" : "CAMERA READY";
     }
 
     private void showAudioSettings() {
