@@ -23,6 +23,10 @@ public interface CameraBackend {
 
     void open(SurfaceHolder holder, String preferredCameraId, Listener callback);
     void close();
+    default void close(Runnable onClosed) {
+        close();
+        if (onClosed != null) onClosed.run();
+    }
 
     List<String> getAvailableLensIds();
     String getCurrentCameraId();
