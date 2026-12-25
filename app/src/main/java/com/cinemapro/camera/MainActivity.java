@@ -1489,15 +1489,19 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        if (camera != null) {
-            camera.close();
-            camera = null;
-        }
+        CameraEngine previousEngine = camera;
+        camera = null;
         preferences.edit().putString(PREF_CAMERA_ENGINE, nextEngine).apply();
         initializedCameraMode = false;
         pendingRecordingStart = false;
         status.setText("SWITCHING ENGINE");
-        if (previewSurfaceReady) openIfReady();
+        if (previousEngine != null) {
+            previousEngine.close(() -> runOnUiThread(() -> {
+                if (previewSurfaceReady && camera == null) openIfReady();
+            }));
+        } else if (previewSurfaceReady) {
+            openIfReady();
+        }
     }
 
     private String cameraReadyStatus() {
