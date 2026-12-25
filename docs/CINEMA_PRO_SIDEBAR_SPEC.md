@@ -12,10 +12,9 @@
 Use a near-black panel surface (#101114), near-black selected rows (#050607), primary text (#E8E8E8), secondary text (#BFC1C4), muted metadata (#858A90), and warm amber selection accents (#E8B64C). Keep rows compact and dividers subtle. Avoid gradients, rounded cards, and oversized controls.
 
 ## Tile hierarchy
-Every camera tile uses the same three-level information hierarchy:
+Every camera tile uses the same two-level information hierarchy:
 1. Control name, with a compact right-facing chevron.
 2. Current value, highlighted in amber.
-3. Muted functional hint describing the control (output size, frame rate, sensor sensitivity, color balance, and so on).
 
 All nine tiles use this treatment: Resolution, FPS, LOOK, Aspect, Lens, ISO, WB, Shutter, and Focus.
 

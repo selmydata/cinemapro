@@ -1138,6 +1138,8 @@ public final class MainActivity extends Activity {
     private LinearLayout activeOptionPanel;
     private String activePanelOriginal;
     private String activePanelSelected;
+    private String activePanelIso;
+    private String activePanelShutter;
     private String deferredLensRestoreId;
     private boolean restoringOptionPanel;
     private java.util.function.Consumer<String> activePanelResult;
@@ -1148,16 +1150,16 @@ public final class MainActivity extends Activity {
 
     private String currentControlValue(String title) {
         int id;
-        switch (title) {
-            case "Aspect ratio": id = R.id.aspect_control; break;
+        switch (title.toUpperCase(Locale.US)) {
+            case "ASPECT RATIO": id = R.id.aspect_control; break;
             case "ISO": id = R.id.iso_control; break;
             case "RESOLUTION": id = R.id.resolution_control; break;
             case "FRAME RATE": id = R.id.fps_control; break;
             case "LENS DISCOVERY": id = R.id.lens_control; break;
-            case "Shutter speed": id = R.id.shutter_control; break;
-            case "Camera look": id = R.id.look_control; break;
-            case "Focus distance": id = R.id.focus_control; break;
-            case "White balance": id = R.id.wb_control; break;
+            case "SHUTTER SPEED": id = R.id.shutter_control; break;
+            case "LOOK": id = R.id.look_control; break;
+            case "FOCUS": id = R.id.focus_control; break;
+            case "WHITE BALANCE": id = R.id.wb_control; break;
             default: return "";
         }
         return ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).getText().toString();
@@ -1176,6 +1178,8 @@ public final class MainActivity extends Activity {
         if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
         activePanelOriginal = original;
         activePanelSelected = original;
+        activePanelIso = iso;
+        activePanelShutter = shutter;
         activePanelResult = result;
         settings.setVisibility(View.GONE);
 
@@ -1250,10 +1254,10 @@ public final class MainActivity extends Activity {
             row.setOnClickListener(v -> {
                 if (activePanelResult != null) activePanelResult.accept(choice);
                 if (activeOptionPanel == null) return;
+                refresh();
                 String appliedChoice = currentPanelChoice(title, choices, choice);
                 activePanelSelected = appliedChoice;
                 updatePanelRowSelection(rows, appliedChoice);
-                refresh();
             });
             rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
             View divider = new View(this);
@@ -1344,9 +1348,16 @@ public final class MainActivity extends Activity {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
                 if (dx > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    if (!trackingSwipe) {
+                        android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
+                        cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                    }
                     trackingSwipe = true;
                     return true;
                 }
+                if (trackingSwipe) return true;
             } else if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
@@ -1380,8 +1391,14 @@ public final class MainActivity extends Activity {
 
     private void cancelOptionPanel() {
         restoringOptionPanel = true;
-        if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty())
-            activePanelResult.accept(activePanelOriginal);
+        if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
+            if (!activePanelOriginal.equals(activePanelSelected)) activePanelResult.accept(activePanelOriginal);
+            if (!iso.equals(activePanelIso) || !shutter.equals(activePanelShutter)) {
+                iso = activePanelIso;
+                shutter = activePanelShutter;
+                applyExposureControls();
+            }
+        }
         restoringOptionPanel = false;
         closeOptionPanel();
     }
