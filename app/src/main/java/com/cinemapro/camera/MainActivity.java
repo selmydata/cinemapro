@@ -1460,7 +1460,7 @@ public final class MainActivity extends Activity {
         String[] choices = new String[]{"CAMERA2", "CAMERA4"};
         String[] details = new String[]{
                 "Stable engine using the existing Camera2 capture pipeline",
-                "Experimental parallel engine. It currently uses its own Camera2-backed session; advanced processing is not implemented yet"
+                "Experimental engine. GPU pipeline groundwork exists but is not yet connected to active capture."
         };
         String original = CameraEngineFactory.getDisplayName(
                 preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2));
