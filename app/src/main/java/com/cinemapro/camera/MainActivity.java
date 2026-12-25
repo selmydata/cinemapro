@@ -165,22 +165,9 @@ public final class MainActivity extends Activity {
         LinearLayout item = findViewById(id);
         ((TextView) item.findViewById(R.id.control_label)).setText(title);
         ((TextView) item.findViewById(R.id.control_value)).setText(value);
-        ((TextView) item.findViewById(R.id.control_hint)).setText(controlHint(id));
         item.setOnClickListener(v -> action.run());
     }
 
-    private String controlHint(int id) {
-        if (id == R.id.resolution_control) return "OUTPUT SIZE";
-        if (id == R.id.fps_control) return "FRAME RATE";
-        if (id == R.id.look_control) return "CAMERA COLOR EFFECT";
-        if (id == R.id.aspect_control) return "FRAME GUIDES";
-        if (id == R.id.lens_control) return "CAMERA MODULE";
-        if (id == R.id.iso_control) return "SENSOR SENSITIVITY";
-        if (id == R.id.wb_control) return "COLOR BALANCE";
-        if (id == R.id.shutter_control) return "EXPOSURE TIME";
-        if (id == R.id.focus_control) return "FOCUS DISTANCE";
-        return "SETTING";
-    }
 
     private void update(int id, String value) {
         ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).setText(value);
