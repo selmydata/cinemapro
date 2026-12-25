@@ -27,6 +27,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -167,6 +168,7 @@ public final class MainActivity extends Activity {
         item.setOnClickListener(v -> action.run());
     }
 
+
     private void update(int id, String value) {
         ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).setText(value);
     }
@@ -304,6 +306,20 @@ public final class MainActivity extends Activity {
         camera.open(preview.getHolder(), savedCameraId, new CameraController.Listener() {
             @Override public void onReady() {
                 runOnUiThread(() -> {
+                    if (deferredLensRestoreId != null) {
+                        String restoreId = deferredLensRestoreId;
+                        deferredLensRestoreId = null;
+                        if (camera != null && !restoreId.equals(camera.getCurrentCameraId())) {
+                            if (camera.switchCamera(restoreId)) {
+                                lens = camera.getLensLabel(restoreId);
+                                preferences.edit().putString(PREF_CAMERA_ID, restoreId).apply();
+                                refresh();
+                                status.setText("RESTORING CAMERA");
+                                return;
+                            }
+                            deferredLensRestoreId = restoreId;
+                        }
+                    }
                     status.setText("CAMERA READY");
                     if (!initializedCameraMode) {
                         configureInitialVideoMode();
@@ -444,39 +460,46 @@ public final class MainActivity extends Activity {
             return;
         }
         List<Size> sizes = camera.getSupportedVideoSizes();
-        if (sizes.isEmpty()) return;
-
-        String[] labels = new String[sizes.size()];
-        int selectedIndex = 0;
-        for (int i = 0; i < sizes.size(); i++) {
-            labels[i] = CameraController.formatResolutionLabel(sizes.get(i))
-                    + "  (" + CameraController.formatSize(sizes.get(i)) + ")";
-            if (sizes.get(i).equals(selectedSize)) selectedIndex = i;
+        if (sizes.isEmpty()) {
+            unsupported("Video resolutions");
+            return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("Supported video resolution")
-                .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
-                    Size nextSize = sizes.get(which);
-                    List<Integer> rates = camera.getSupportedFrameRates(nextSize);
-                    int nextFps = rates.contains(parseFps())
-                            ? parseFps() : camera.getMaxFrameRate(nextSize);
-                    if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
-                        Toast.makeText(this, "That resolution has no usable frame-rate mode.",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        selectedSize = nextSize;
-                        resolution = CameraController.formatResolutionLabel(nextSize);
-                        fps = String.valueOf(nextFps);
-                        persistVideoMode();
-                        refresh();
-                        adjustPreviewBounds();
-                        adaptManualShutterForFrameRate();
-                    }
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        String[] choices = new String[sizes.size()];
+        String[] details = new String[sizes.size()];
+        for (int i = 0; i < sizes.size(); i++) {
+            Size size = sizes.get(i);
+            choices[i] = CameraController.formatResolutionLabel(size) + "  ·  "
+                    + CameraController.formatSize(size);
+            List<Integer> rates = camera.getSupportedFrameRates(size);
+            details[i] = rates.isEmpty() ? "No compatible frame rate advertised"
+                    : "Supported recording rates: " + rates + " FPS";
+        }
+        final Size originalSize = selectedSize;
+        final int originalFps = parseFps();
+        String original = CameraController.formatResolutionLabel(originalSize) + "  ·  "
+                + CameraController.formatSize(originalSize);
+        showOptionPanel("RESOLUTION", choices, details, original, value -> {
+            int index = indexOf(choices, value);
+            if (index < 0) return;
+            Size nextSize = sizes.get(index);
+            List<Integer> rates = camera.getSupportedFrameRates(nextSize);
+            int preferredFps = value.equals(original) ? originalFps : parseFps();
+            int nextFps = rates.contains(preferredFps)
+                    ? preferredFps : camera.getMaxFrameRate(nextSize);
+            if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
+                Toast.makeText(this, "That resolution has no usable frame-rate mode.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            selectedSize = nextSize;
+            resolution = CameraController.formatResolutionLabel(nextSize);
+            fps = String.valueOf(nextFps);
+            persistVideoMode();
+            refresh();
+            adjustPreviewBounds();
+            adaptManualShutterForFrameRate();
+        });
     }
 
     private void chooseFrameRate() {
@@ -491,29 +514,36 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             return;
         }
-        String[] labels = new String[rates.size()];
-        int selectedIndex = 0;
+        String[] choices = new String[rates.size()];
+        String[] details = new String[rates.size()];
         for (int i = 0; i < rates.size(); i++) {
-            labels[i] = rates.get(i) + " FPS";
-            if (rates.get(i) == parseFps()) selectedIndex = i;
+            int rate = rates.get(i);
+            choices[i] = rate + " FPS";
+            details[i] = "Available at " + CameraController.formatSize(selectedSize);
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Supported frame rates")
-                .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
-                    int nextFps = rates.get(which);
-                    if (camera.setVideoMode(selectedSize, nextFps)) {
-                        fps = String.valueOf(nextFps);
-                        persistVideoMode();
-                        refresh();
-                        adaptManualShutterForFrameRate();
-                    } else {
-                        Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        String original = parseFps() + " FPS";
+        showOptionPanel("FRAME RATE", choices, details, original, value -> {
+            int index = indexOf(choices, value);
+            if (index < 0) return;
+            int nextFps = rates.get(index);
+            if (camera.setVideoMode(selectedSize, nextFps)) {
+                fps = String.valueOf(nextFps);
+                persistVideoMode();
+                refresh();
+                adaptManualShutterForFrameRate();
+            } else {
+                Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private int indexOf(String[] values, String selected) {
+        if (values == null || selected == null) return -1;
+        for (int i = 0; i < values.length; i++) {
+            if (selected.equals(values[i])) return i;
+        }
+        return -1;
     }
 
     private void adjustPreviewBounds() {
@@ -595,7 +625,22 @@ public final class MainActivity extends Activity {
         String[] options = new String[]{
                 "16:9", "21:9", "1.59:1", "65:24", "4:3", "4:3 (Full Sensor)"
         };
-        pick("Aspect ratio", options, value -> {
+        String sensorDetail = "Uses the active sensor array";
+        if (camera != null && camera.getSensorAspectRatio() > 0d) {
+            sensorDetail = String.format(Locale.US, "Active sensor array · %.2f:1",
+                    camera.getSensorAspectRatio());
+        } else {
+            sensorDetail = "Sensor dimensions unavailable · uses current preview bounds";
+        }
+        String[] details = new String[]{
+                "Widescreen framing guide",
+                "Ultra-wide cinematic framing guide",
+                "Classic 1.59:1 framing guide",
+                "Extra-wide 65:24 framing guide",
+                "Traditional 4:3 framing guide",
+                sensorDetail
+        };
+        showOptionPanel("ASPECT RATIO", options, details, aspectRatio, value -> {
             aspectRatio = value;
             preferences.edit().putString(PREF_ASPECT_RATIO, value).apply();
             refresh();
@@ -616,22 +661,34 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseIso() {
-        if (!cameraReady() || !camera.supportsManualIso()) {
-            unsupported("Manual ISO");
-            return;
-        }
-        Range<Integer> range = camera.isoRange();
-        TreeSet<Integer> values = new TreeSet<>();
-        int[] candidates = new int[]{50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
-                500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400,
-                8000, 10000, 12800, 16000, 20000, 25600};
-        for (int value : candidates) if (value >= range.getLower() && value <= range.getUpper()) values.add(value);
-        values.add(range.getLower());
-        values.add(range.getUpper());
+        if (!cameraReady()) return;
+        boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
         List<String> options = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         options.add("AUTO");
-        for (Integer value : values) options.add(String.valueOf(value));
-        pick("ISO", options.toArray(new String[0]), value -> {
+        details.add(manualAvailable
+                ? "Camera controls sensor sensitivity automatically"
+                : "Manual sensor sensitivity is not advertised by this camera");
+
+        if (manualAvailable) {
+            Range<Integer> range = camera.isoRange();
+            TreeSet<Integer> values = new TreeSet<>();
+            int[] candidates = new int[]{50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
+                    500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400,
+                    8000, 10000, 12800, 16000, 20000, 25600};
+            for (int value : candidates) {
+                if (value >= range.getLower() && value <= range.getUpper()) values.add(value);
+            }
+            values.add(range.getLower());
+            values.add(range.getUpper());
+            for (Integer value : values) {
+                options.add(String.valueOf(value));
+                details.add("Manual sensor sensitivity · ISO " + value);
+            }
+        }
+
+        showOptionPanel("ISO", options.toArray(new String[0]),
+                details.toArray(new String[0]), iso, value -> {
             if ("AUTO".equals(value)) {
                 iso = "AUTO";
                 shutter = "AUTO";
@@ -651,25 +708,33 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseShutter() {
-        if (!cameraReady() || !camera.supportsManualExposure()) {
-            unsupported("Manual shutter");
-            return;
-        }
-        Range<Long> range = camera.exposureRange();
-        int[] denominators = new int[]{15, 24, 25, 30, 48, 50, 60, 80, 100, 120,
-                160, 200, 240, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
-                2000, 2500, 3200, 4000, 5000, 6400, 8000};
+        if (!cameraReady()) return;
+        boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
         List<String> options = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         options.add("AUTO");
-        for (int denominator : denominators) {
-            long exposureNs = 1_000_000_000L / denominator;
-            long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
-            if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()
-                    && exposureNs <= framePeriodNs) {
-                options.add("1/" + denominator);
+        details.add(manualAvailable
+                ? "Automatic exposure time · camera meters each frame"
+                : "Manual shutter timing is not available for this camera");
+
+        if (manualAvailable) {
+            Range<Long> range = camera.exposureRange();
+            int[] denominators = new int[]{15, 24, 25, 30, 48, 50, 60, 80, 100, 120,
+                    160, 200, 240, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
+                    2000, 2500, 3200, 4000, 5000, 6400, 8000};
+            for (int denominator : denominators) {
+                long exposureNs = 1_000_000_000L / denominator;
+                long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
+                if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()
+                        && exposureNs <= framePeriodNs) {
+                    options.add("1/" + denominator);
+                    details.add("Manual exposure · frame period " + String.valueOf(parseFps()) + " FPS");
+                }
             }
         }
-        pick("Shutter speed", options.toArray(new String[0]), value -> {
+
+        showOptionPanel("SHUTTER SPEED", options.toArray(new String[0]),
+                details.toArray(new String[0]), shutter, value -> {
             if ("AUTO".equals(value)) {
                 iso = "AUTO";
                 shutter = "AUTO";
@@ -692,24 +757,43 @@ public final class MainActivity extends Activity {
         if (!cameraReady()) return;
         int[] supported = camera.supportedEffectModes();
         List<String> labels = new ArrayList<>();
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF)) labels.add("STANDARD");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO)) labels.add("MONO");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA)) labels.add("SEPIA");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA)) labels.add("AQUA");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE)) labels.add("NEGATIVE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add("SOLARIZE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add("POSTERIZE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD)) labels.add("BLACKBOARD");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD)) labels.add("WHITEBOARD");
+        List<String> details = new ArrayList<>();
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF,
+                "STANDARD", "No additional Camera2 color effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO,
+                "MONO", "Monochrome camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA,
+                "SEPIA", "Warm sepia camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA,
+                "AQUA", "Aqua-toned camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE,
+                "NEGATIVE", "Inverted colors");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE,
+                "SOLARIZE", "Solarized color effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE,
+                "POSTERIZE", "Reduced color levels");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD,
+                "BLACKBOARD", "High-contrast blackboard effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD,
+                "WHITEBOARD", "High-contrast whiteboard effect");
         if (labels.isEmpty()) {
             unsupported("Camera color effects");
             return;
         }
-        pick("Camera look", labels.toArray(new String[0]), value -> {
-            look = value;
-            applyLook();
-            refresh();
-        });
+        showOptionPanel("LOOK", labels.toArray(new String[0]), details.toArray(new String[0]),
+                look, value -> {
+                    look = value;
+                    applyLook();
+                    refresh();
+                });
+    }
+
+    private void addLookOption(List<String> labels, List<String> details, int[] supported,
+            int mode, String label, String detail) {
+        if (contains(supported, mode)) {
+            labels.add(label);
+            details.add(detail + " · Camera2");
+        }
     }
 
     private void applyLook() {
@@ -742,55 +826,90 @@ public final class MainActivity extends Activity {
         }
         List<String> ids = camera.getAvailableLensIds();
         if (ids.isEmpty()) {
-            unsupported("Camera switching");
+            unsupported("Camera discovery");
             return;
         }
-        String[] labels = new String[ids.size()];
-        int selected = 0;
+        String[] choices = new String[ids.size()];
+        String[] details = new String[ids.size()];
         for (int i = 0; i < ids.size(); i++) {
-            labels[i] = camera.getLensLabel(ids.get(i));
-            if (ids.get(i).equals(camera.getCurrentCameraId())) selected = i;
+            String id = ids.get(i);
+            choices[i] = camera.getLensLabel(id);
+            details[i] = camera.getLensDetails(id);
         }
-        new AlertDialog.Builder(this).setTitle("Discovered camera lenses")
-                .setItems(labels, (dialog, which) -> showLensDetails(ids.get(which)))
-                .setNegativeButton("Close", null).show();
+        String originalId = camera.getCurrentCameraId();
+        int originalIndex = ids.indexOf(originalId);
+        String original = originalIndex >= 0 ? choices[originalIndex] : camera.getCurrentLensLabel();
+
+        showOptionPanel("LENS DISCOVERY", choices, details, original, value -> {
+            int index = indexOf(choices, value);
+            if (index < 0) return;
+            String nextId = ids.get(index);
+            if (nextId.equals(camera.getCurrentCameraId())) {
+                lens = camera.getLensLabel(nextId);
+                refresh();
+                return;
+            }
+            if (camera.switchCamera(nextId)) {
+                lens = camera.getLensLabel(nextId);
+                preferences.edit().putString(PREF_CAMERA_ID, nextId).apply();
+                status.setText("SWITCHING CAMERA");
+                refresh();
+            } else if (restoringOptionPanel) {
+                deferredLensRestoreId = nextId;
+            } else {
+                Toast.makeText(this, "Camera switch is unavailable while another switch is active.",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
-    private void showLensDetails(String cameraId) {
-        String details = camera.getLensDetails(cameraId);
-        new AlertDialog.Builder(this)
-                .setTitle("Lens discovery · " + camera.getLensLabel(cameraId))
-                .setMessage(details)
-                .setPositiveButton("Use this lens", (dialog, which) -> {
-                    if (camera.switchCamera(cameraId)) {
-                        lens = camera.getLensLabel(cameraId);
-                        status.setText("SWITCHING CAMERA");
-                        refresh();
-                    } else {
-                        Toast.makeText(this, "Camera switch was rejected; current lens is unchanged.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                })
-                .setNegativeButton("Close", null)
-                .show();
+    private String compactLensDetails(String details) {
+        if (details == null || details.isEmpty()) return "Camera2 optical metadata unavailable";
+        String[] lines = details.split("\\n");
+        StringBuilder summary = new StringBuilder();
+        for (int i = 2; i < lines.length && i < 6; i++) {
+            if (summary.length() > 0) summary.append("  ·  ");
+            summary.append(lines[i].trim());
+        }
+        return summary.length() == 0 ? "Camera2 optical metadata available" : summary.toString();
     }
 
     private void chooseFocus() {
         if (!cameraReady()) return;
-        if (!camera.supportsManualFocus()) {
-            unsupported("Manual focus");
-            return;
-        }
-        float minimumDistance = camera.minimumFocusDistance();
+        boolean manualAvailable = camera.supportsManualFocus();
+        float minimumDistance = manualAvailable ? camera.minimumFocusDistance() : 0f;
         List<String> options = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         options.add("AF");
-        options.add("INFINITY");
-        if (minimumDistance >= 0.5f) options.add("2m");
-        if (minimumDistance >= 1.0f) options.add("1m");
-        if (minimumDistance >= 2.0f) options.add("0.5m");
-        if (minimumDistance >= 4.0f) options.add("0.25m");
-        options.add("NEAR");
-        pick("Focus distance", options.toArray(new String[0]), value -> {
+        details.add(manualAvailable
+                ? "Continuous autofocus using the active camera lens"
+                : "Autofocus only · manual focus is not advertised");
+
+        if (manualAvailable) {
+            options.add("INFINITY");
+            details.add("Manual focus fixed at infinity");
+            if (minimumDistance >= 0.5f) {
+                options.add("2m");
+                details.add("Manual focus distance · approximately 2 metres");
+            }
+            if (minimumDistance >= 1.0f) {
+                options.add("1m");
+                details.add("Manual focus distance · approximately 1 metre");
+            }
+            if (minimumDistance >= 2.0f) {
+                options.add("0.5m");
+                details.add("Manual focus distance · approximately 0.5 metres");
+            }
+            if (minimumDistance >= 4.0f) {
+                options.add("0.25m");
+                details.add("Manual focus distance · approximately 0.25 metres");
+            }
+            options.add("NEAR");
+            details.add("Closest advertised focus position");
+        }
+
+        showOptionPanel("FOCUS", options.toArray(new String[0]), details.toArray(new String[0]),
+                focus, value -> {
             focus = value;
             if ("AF".equals(value)) {
                 camera.setManualFocus(false, 0f);
@@ -850,12 +969,27 @@ public final class MainActivity extends Activity {
         if (!cameraReady()) return;
         int[] modes = camera.supportedAwbModes();
         List<String> choices = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         choices.add("AUTO");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) choices.add("DAYLIGHT");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) choices.add("CLOUDY");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) choices.add("TUNGSTEN");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) choices.add("FLUORESCENT");
-        pick("White balance", choices.toArray(new String[0]), value -> {
+        details.add("Camera continuously estimates scene color temperature");
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) {
+            choices.add("DAYLIGHT");
+            details.add("Fixed daylight white-balance preset");
+        }
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) {
+            choices.add("CLOUDY");
+            details.add("Warmer daylight preset for overcast conditions");
+        }
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) {
+            choices.add("TUNGSTEN");
+            details.add("Warm indoor incandescent-light preset");
+        }
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) {
+            choices.add("FLUORESCENT");
+            details.add("Fluorescent-light correction preset");
+        }
+        showOptionPanel("WHITE BALANCE", choices.toArray(new String[0]),
+                details.toArray(new String[0]), wb, value -> {
             wb = value;
             applyWhiteBalance();
             refresh();
@@ -1001,9 +1135,289 @@ public final class MainActivity extends Activity {
         button.setContentDescription(recording ? "Stop recording" : "Start recording");
     }
 
+    private LinearLayout activeOptionPanel;
+    private String activePanelOriginal;
+    private String activePanelSelected;
+    private String activePanelIso;
+    private String activePanelShutter;
+    private String deferredLensRestoreId;
+    private boolean restoringOptionPanel;
+    private java.util.function.Consumer<String> activePanelResult;
+
     private void pick(String title, String[] choices, java.util.function.Consumer<String> result) {
-        new AlertDialog.Builder(this).setTitle(title)
-                .setItems(choices, (dialog, which) -> result.accept(choices[which])).show();
+        showOptionPanel(title, choices, currentControlValue(title), result);
+    }
+
+    private String currentControlValue(String title) {
+        int id;
+        switch (title.toUpperCase(Locale.US)) {
+            case "ASPECT RATIO": id = R.id.aspect_control; break;
+            case "ISO": id = R.id.iso_control; break;
+            case "RESOLUTION": id = R.id.resolution_control; break;
+            case "FRAME RATE": id = R.id.fps_control; break;
+            case "LENS DISCOVERY": id = R.id.lens_control; break;
+            case "SHUTTER SPEED": id = R.id.shutter_control; break;
+            case "LOOK": id = R.id.look_control; break;
+            case "FOCUS": id = R.id.focus_control; break;
+            case "WHITE BALANCE": id = R.id.wb_control; break;
+            default: return "";
+        }
+        return ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).getText().toString();
+    }
+
+    private void showOptionPanel(String title, String[] choices, String original,
+            java.util.function.Consumer<String> result) {
+        showOptionPanel(title, choices, null, original, result);
+    }
+
+    private void showOptionPanel(String title, String[] choices, String[] details,
+            String original, java.util.function.Consumer<String> result) {
+        LinearLayout workspace = findViewById(R.id.right_workspace);
+        ScrollView settings = findViewById(R.id.settings_panel);
+        LinearLayout actions = findViewById(R.id.capture_actions);
+        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+        activePanelOriginal = original;
+        activePanelSelected = original;
+        activePanelIso = iso;
+        activePanelShutter = shutter;
+        activePanelResult = result;
+        settings.setVisibility(View.GONE);
+
+        activeOptionPanel = new SidebarPanel();
+        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
+        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
+        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView back = panelText("‹", 27, "#E8B64C");
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> cancelOptionPanel());
+        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
+        TextView heading = panelText(title.toUpperCase(Locale.US), 12, "#E8E8E8");
+        heading.setLetterSpacing(0.06f);
+        header.addView(heading, new LinearLayout.LayoutParams(0, dp(36), 1));
+        activeOptionPanel.addView(header);
+
+        ScrollView list = new ScrollView(this);
+        list.setFillViewport(false);
+        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        for (int index = 0; index < choices.length; index++) {
+            final String choice = choices[index];
+            String detail = details != null && index < details.length && details[index] != null
+                    ? details[index] : panelChoiceDescription(title, choice);
+            LinearLayout row = new LinearLayout(this);
+            row.setTag(choice);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(9), dp(5), dp(7), dp(5));
+
+            LinearLayout titleLine = new LinearLayout(this);
+            titleLine.setGravity(Gravity.CENTER_VERTICAL);
+            titleLine.setOrientation(LinearLayout.HORIZONTAL);
+            TextView label = panelText(choice, 12, choice.equals(original) ? "#E8B64C" : "#D5D6D8");
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            titleLine.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView marker = panelText(choice.equals(original) ? "●" : "○", 9,
+                    choice.equals(original) ? "#E8B64C" : "#656A70");
+            marker.setGravity(Gravity.CENTER);
+            titleLine.addView(marker, new LinearLayout.LayoutParams(dp(18), -2));
+            row.addView(titleLine);
+
+            if ("FRAME RATE".equals(title)) {
+                TextView subline = panelText(detail, 8, "#858A90");
+                subline.setMaxLines(1);
+                subline.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.addView(subline);
+            }
+
+            row.setBackgroundColor(choice.equals(original)
+                    ? android.graphics.Color.rgb(5, 6, 7)
+                    : android.graphics.Color.TRANSPARENT);
+            if ("LENS DISCOVERY".equals(title)) {
+                final String cameraSpecification = detail;
+                row.setOnLongClickListener(v -> {
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle(choice + " · CAMERA2")
+                            .setMessage(cameraSpecification == null || cameraSpecification.trim().isEmpty()
+                                    ? "Detailed Camera2 characteristics are unavailable for this camera."
+                                    : cameraSpecification)
+                            .setPositiveButton("CLOSE", null)
+                            .show();
+                    return true;
+                });
+            }
+            row.setOnClickListener(v -> {
+                if (activePanelResult != null) activePanelResult.accept(choice);
+                if (activeOptionPanel == null) return;
+                refresh();
+                String appliedChoice = currentPanelChoice(title, choices, choice);
+                activePanelSelected = appliedChoice;
+                updatePanelRowSelection(rows, appliedChoice);
+            });
+            rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            View divider = new View(this);
+            divider.setBackgroundColor(android.graphics.Color.rgb(42, 44, 47));
+            rows.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        }
+        list.addView(rows);
+        activeOptionPanel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = panelButton("CANCEL");
+        cancel.setOnClickListener(v -> cancelOptionPanel());
+        TextView set = panelButton("SET");
+        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
+        set.setOnClickListener(v -> closeOptionPanel());
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(40), 1);
+        buttonParams.setMargins(dp(2), dp(5), dp(2), 0);
+        footer.addView(cancel, buttonParams);
+        LinearLayout.LayoutParams setParams = new LinearLayout.LayoutParams(0, dp(40), 1);
+        setParams.setMargins(dp(2), dp(5), dp(2), 0);
+        footer.addView(set, setParams);
+        activeOptionPanel.addView(footer);
+        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
+                new LinearLayout.LayoutParams(-1, 0, 3.15f));
+    }
+
+    private String currentPanelChoice(String title, String[] choices, String fallback) {
+        String current;
+        if ("RESOLUTION".equals(title) && selectedSize != null) {
+            current = CameraController.formatResolutionLabel(selectedSize) + "  ·  "
+                    + CameraController.formatSize(selectedSize);
+        } else if ("FRAME RATE".equals(title)) {
+            current = parseFps() + " FPS";
+        } else if ("LENS DISCOVERY".equals(title)) {
+            current = lens;
+        } else if ("AUDIO RECORDING".equals(title)) {
+            current = audioEnabled ? "MICROPHONE ON" : "MICROPHONE OFF";
+        } else {
+            current = currentControlValue(title);
+        }
+        return indexOf(choices, current) >= 0 ? current : fallback;
+    }
+
+    private String panelChoiceDescription(String title, String choice) {
+        if ("Camera look".equals(title)) return "Camera2 color effect · " + choice;
+        if ("Aspect ratio".equals(title)) return "Preview framing guide · " + choice;
+        if ("ISO".equals(title)) return "AUTO or sensor sensitivity in ISO";
+        if ("Shutter speed".equals(title)) return "Sensor exposure duration";
+        if ("White balance".equals(title)) return "Camera2 automatic white-balance preset";
+        if ("Focus distance".equals(title)) return "Autofocus or manual lens position";
+        return "Available camera setting";
+    }
+
+    private void updatePanelRowSelection(LinearLayout rows, String selected) {
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            View child = rows.getChildAt(i);
+            if (!(child instanceof LinearLayout) || child.getTag() == null) continue;
+            LinearLayout row = (LinearLayout) child;
+            boolean active = selected.equals(String.valueOf(row.getTag()));
+            row.setBackgroundColor(active ? android.graphics.Color.rgb(5, 6, 7)
+                    : android.graphics.Color.TRANSPARENT);
+            LinearLayout titleLine = (LinearLayout) row.getChildAt(0);
+            TextView label = (TextView) titleLine.getChildAt(0);
+            TextView marker = (TextView) titleLine.getChildAt(1);
+            label.setTextColor(android.graphics.Color.parseColor(active ? "#E8B64C" : "#D5D6D8"));
+            marker.setText(active ? "●" : "○");
+            marker.setTextColor(android.graphics.Color.parseColor(active ? "#E8B64C" : "#656A70"));
+        }
+    }
+
+    private final class SidebarPanel extends LinearLayout {
+        private float downX;
+        private float downY;
+        private boolean trackingSwipe;
+
+        SidebarPanel() {
+            super(MainActivity.this);
+        }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+                trackingSwipe = false;
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (dx > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    if (!trackingSwipe) {
+                        android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
+                        cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    trackingSwipe = true;
+                    return true;
+                }
+                if (trackingSwipe) return true;
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (trackingSwipe && dx > dp(48) && Math.abs(dx) > Math.abs(dy)) {
+                    cancelOptionPanel();
+                    trackingSwipe = false;
+                    return true;
+                }
+                trackingSwipe = false;
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                trackingSwipe = false;
+            }
+            return super.dispatchTouchEvent(event);
+        }
+    }
+
+    private TextView panelText(String text, int size, String color) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(android.graphics.Color.parseColor(color));
+        return view;
+    }
+
+    private TextView panelButton(String text) {
+        TextView view = panelText(text, 11, "#BFC1C4");
+        view.setGravity(Gravity.CENTER);
+        view.setBackgroundColor(android.graphics.Color.rgb(5, 6, 7));
+        return view;
+    }
+
+    private void cancelOptionPanel() {
+        restoringOptionPanel = true;
+        if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
+            if (!activePanelOriginal.equals(activePanelSelected)) activePanelResult.accept(activePanelOriginal);
+            if (!iso.equals(activePanelIso) || !shutter.equals(activePanelShutter)) {
+                iso = activePanelIso;
+                shutter = activePanelShutter;
+                applyExposureControls();
+            }
+        }
+        restoringOptionPanel = false;
+        closeOptionPanel();
+    }
+
+    private void closeOptionPanel() {
+        LinearLayout workspace = findViewById(R.id.right_workspace);
+        ScrollView settings = findViewById(R.id.settings_panel);
+        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+        activeOptionPanel = null;
+        activePanelResult = null;
+        activePanelOriginal = null;
+        activePanelSelected = null;
+        settings.setVisibility(View.VISIBLE);
+        refresh();
+    }
+
+    @Override public void onBackPressed() {
+        if (activeOptionPanel != null) cancelOptionPanel();
+        else super.onBackPressed();
     }
 
     private void unsupported(String feature) {
@@ -1013,51 +1427,106 @@ public final class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        pick("Cinema Pro", new String[]{"Project settings", "Cinema library",
-                "Frame lines", "Audio recording", "Aspect ratio"}, value -> {
-            if ("Project settings".equals(value)) showProject();
-            else if ("Cinema library".equals(value)) showClips();
-            else if ("Frame lines".equals(value)) {
+        String[] choices = new String[]{
+                "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
+        };
+        String[] details = new String[]{
+                "Rename the active recording project",
+                "Browse captured video clips and frame grabs",
+                "Show or hide the viewfinder composition guides",
+                audioEnabled ? "Microphone input is enabled" : "Microphone input is disabled"
+        };
+        showOptionPanel("PROJECT MENU", choices, details, "", value -> {
+            closeOptionPanel();
+            if ("PROJECT SETTINGS".equals(value)) showProject();
+            else if ("CINEMA LIBRARY".equals(value)) showClips();
+            else if ("FRAME LINES".equals(value)) {
                 View lines = findViewById(R.id.frame_lines);
                 lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            } else if ("Audio recording".equals(value)) {
+            } else if ("AUDIO RECORDING".equals(value)) {
                 showAudioSettings();
-            } else if ("Aspect ratio".equals(value)) {
-                chooseAspectRatio();
             }
         });
     }
 
     private void showAudioSettings() {
-        String[] choices = new String[]{"Microphone on", "Microphone off"};
-        int selected = audioEnabled ? 0 : 1;
-        new AlertDialog.Builder(this).setTitle("Audio recording")
-                .setSingleChoiceItems(choices, selected, (dialog, which) -> {
-                    audioEnabled = which == 0;
-                    preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
-                    Toast.makeText(this, audioEnabled ? "Audio recording enabled." :
-                            "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                }).setNegativeButton("Close", null).show();
+        String[] choices = new String[]{"MICROPHONE ON", "MICROPHONE OFF"};
+        String[] details = new String[]{
+                "Include microphone audio in new video clips",
+                "Record video without audio input"
+        };
+        String original = audioEnabled ? choices[0] : choices[1];
+        showOptionPanel("AUDIO RECORDING", choices, details, original, value -> {
+            audioEnabled = choices[0].equals(value);
+            preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
+            Toast.makeText(this, audioEnabled ? "Audio recording enabled."
+                    : "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void showProject() {
-        String currentName = preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+        if (activeOptionPanel != null) closeOptionPanel();
+        LinearLayout workspace = findViewById(R.id.right_workspace);
+        ScrollView settings = findViewById(R.id.settings_panel);
+        LinearLayout actions = findViewById(R.id.capture_actions);
+        settings.setVisibility(View.GONE);
+
+        activeOptionPanel = new SidebarPanel();
+        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
+        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
+        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView back = panelText("‹", 27, "#E8B64C");
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> closeOptionPanel());
+        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
+        TextView title = panelText("PROJECT SETTINGS", 12, "#E8E8E8");
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
+        activeOptionPanel.addView(header);
+
+        TextView label = panelText("PROJECT NAME", 8, "#858A90");
+        label.setPadding(dp(8), dp(8), 0, dp(4));
+        activeOptionPanel.addView(label);
         EditText name = new EditText(this);
         name.setSingleLine(true);
+        name.setTextSize(14);
+        name.setTextColor(android.graphics.Color.parseColor("#E8E8E8"));
+        name.setHintTextColor(android.graphics.Color.parseColor("#777C82"));
+        name.setHint("Enter project name");
+        name.setPadding(dp(8), dp(4), dp(8), dp(4));
+        name.setBackgroundColor(android.graphics.Color.rgb(5, 6, 7));
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        name.setText(currentName);
-        new AlertDialog.Builder(this).setTitle("Project settings")
-                .setView(name)
-                .setPositiveButton("Save name", (dialog, which) -> {
-                    String value = name.getText().toString().trim();
-                    if (value.isEmpty()) value = "PROJECT 01";
-                    preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
-                    ((TextView) findViewById(R.id.project_title)).setText(value);
-                })
-                .setNeutralButton("Resolution", (dialog, which) -> chooseResolution())
-                .setNegativeButton("Frame rate", (dialog, which) -> chooseFrameRate())
-                .show();
+        name.setText(preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
+        activeOptionPanel.addView(name, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+
+        View spacer = new View(this);
+        activeOptionPanel.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = panelButton("CANCEL");
+        cancel.setOnClickListener(v -> closeOptionPanel());
+        TextView set = panelButton("SET");
+        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
+        set.setOnClickListener(v -> {
+            String value = name.getText().toString().trim();
+            if (value.isEmpty()) value = "PROJECT 01";
+            preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
+            ((TextView) findViewById(R.id.project_title)).setText(value);
+            closeOptionPanel();
+        });
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(40), 1);
+        cancelParams.setMargins(dp(2), dp(5), dp(2), 0);
+        footer.addView(cancel, cancelParams);
+        LinearLayout.LayoutParams setParams = new LinearLayout.LayoutParams(0, dp(40), 1);
+        setParams.setMargins(dp(2), dp(5), dp(2), 0);
+        footer.addView(set, setParams);
+        activeOptionPanel.addView(footer);
+        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
+                new LinearLayout.LayoutParams(-1, 0, 3.15f));
     }
 
     private void showClips() {
