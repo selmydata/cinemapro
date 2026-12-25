@@ -260,21 +260,27 @@ public final class Camera4Backend implements CameraBackend {
         String mode = selectedHighSpeed ? "CONSTRAINED HIGH SPEED" : "REGULAR";
         String gyro = isGyroStabilizationEnabled() ? "ON"
                 : (isGyroStabilizationAvailable() ? "OFF" : "UNAVAILABLE");
+        Camera4GyroStabilizer stabilizer = gyroStabilizer;
+        long gyroSynced = stabilizer == null ? 0L : stabilizer.getSynchronizedFrameCount();
+        long gyroUnsynced = stabilizer == null ? 0L : stabilizer.getUnsynchronizedFrameCount();
         if (stats == null) {
             return "CAMERA4 GPU DIAGNOSTICS\n"
                     + "Mode: " + mode + "\n"
                     + "Requested rate: " + selectedFps + " FPS\n"
                     + "GPU pipeline: waiting for camera frames\n"
-                    + "Gyro stabilization: " + gyro;
+                    + "Gyro stabilization: " + gyro + "\n"
+                    + "Gyro frame sync: " + gyroSynced + " aligned / "
+                    + gyroUnsynced + " unsynchronized";
         }
         return String.format(Locale.US,
                 "CAMERA4 GPU DIAGNOSTICS\nMode: %s\nRequested rate: %d FPS"
                         + "\nGPU output rate: %.1f FPS\nFrames received: %d"
-                        + "\nFrames output: %d\nEstimated source frame gaps: %d"
-                        + "\nGPU texture buffers: %d\nGyro stabilization: %s",
+                        + "\nGPU frames output: %d\nEstimated source frame gaps: %d"
+                        + "\nGPU texture buffers: %d\nGyro stabilization: %s"
+                        + "\nGyro frame sync: %d aligned / %d unsynchronized",
                 mode, selectedFps, stats.renderedFramesPerSecond,
                 stats.receivedFrames, stats.renderedFrames, stats.estimatedSkippedFrames,
-                stats.textureBufferCount, gyro);
+                stats.textureBufferCount, gyro, gyroSynced, gyroUnsynced);
     }
 
     @Override public boolean isGyroStabilizationAvailable() {
