@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CameraManager;
@@ -27,7 +28,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.TreeSet;
 import java.text.SimpleDateFormat;
 import java.util.List;
 import java.util.Locale;
@@ -50,6 +53,7 @@ public final class Camera4Backend implements CameraBackend {
     private Surface cameraInputSurface;
     private CameraDevice device;
     private CameraCaptureSession session;
+    private CameraConstrainedHighSpeedCaptureSession highSpeedSession;
     private CaptureRequest.Builder repeatingRequest;
     private Camera4GpuFramePipeline gpuPipeline;
     private HandlerThread cameraThread;
@@ -58,6 +62,8 @@ public final class Camera4Backend implements CameraBackend {
     private String cameraId;
     private Size selectedSize;
     private int selectedFps;
+    private Range<Integer> selectedHighSpeedRange;
+    private boolean selectedHighSpeed;
     private boolean closing;
     private boolean awaitingDeviceClose;
     private boolean pendingCameraOpen;
@@ -202,16 +208,27 @@ public final class Camera4Backend implements CameraBackend {
         try {
             List<Surface> outputs = new ArrayList<>();
             outputs.add(cameraInputSurface);
-            Surface stillSurface = capabilities.getExternalStillCaptureSurface();
-            if (isValid(stillSurface)) outputs.add(stillSurface);
+            if (!selectedHighSpeed) {
+                Surface stillSurface = capabilities.getExternalStillCaptureSurface();
+                if (isValid(stillSurface)) outputs.add(stillSurface);
+            }
 
             CameraDevice sessionDevice = device;
             CaptureRequest.Builder request = sessionDevice.createCaptureRequest(
                     CameraDevice.TEMPLATE_RECORD);
             request.addTarget(cameraInputSurface);
-            capabilities.applySettingsToExternalRequest(request);
+            if (selectedHighSpeed) {
+                if (selectedHighSpeedRange == null) {
+                    throw new IllegalStateException("Camera4 high-speed FPS range is unavailable.");
+                }
+                request.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
+                request.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+                request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selectedHighSpeedRange);
+            } else {
+                capabilities.applySettingsToExternalRequest(request);
+            }
 
-            sessionDevice.createCaptureSession(outputs, new CameraCaptureSession.StateCallback() {
+            CameraCaptureSession.StateCallback callback = new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession configured) {
                     if (closing || device != sessionDevice) {
                         configured.close();
@@ -220,11 +237,24 @@ public final class Camera4Backend implements CameraBackend {
                     session = configured;
                     repeatingRequest = request;
                     try {
-                        configured.setRepeatingRequest(request.build(), null, cameraHandler);
+                        if (selectedHighSpeed) {
+                            if (!(configured instanceof CameraConstrainedHighSpeedCaptureSession)) {
+                                throw new IllegalStateException(
+                                        "Camera did not create a constrained high-speed session.");
+                            }
+                            highSpeedSession = (CameraConstrainedHighSpeedCaptureSession) configured;
+                            List<CaptureRequest> burst =
+                                    highSpeedSession.createHighSpeedRequestList(request.build());
+                            configured.setRepeatingBurst(burst, null, cameraHandler);
+                        } else {
+                            highSpeedSession = null;
+                            configured.setRepeatingRequest(request.build(), null, cameraHandler);
+                        }
                         notifyReady();
-                    } catch (CameraAccessException | IllegalStateException e) {
+                    } catch (Exception e) {
                         configured.close();
                         session = null;
+                        highSpeedSession = null;
                         repeatingRequest = null;
                         notifyError("Camera4 could not start its GPU preview: " + e.getMessage());
                     }
@@ -234,11 +264,20 @@ public final class Camera4Backend implements CameraBackend {
                     failed.close();
                     if (!closing && device == sessionDevice) {
                         session = null;
+                        highSpeedSession = null;
                         repeatingRequest = null;
-                        notifyError("Camera4 camera session configuration failed.");
+                        notifyError(selectedHighSpeed
+                                ? "Camera4 constrained high-speed session configuration failed."
+                                : "Camera4 camera session configuration failed.");
                     }
                 }
-            }, cameraHandler);
+            };
+
+            if (selectedHighSpeed) {
+                sessionDevice.createConstrainedHighSpeedCaptureSession(outputs, callback, cameraHandler);
+            } else {
+                sessionDevice.createCaptureSession(outputs, callback, cameraHandler);
+            }
         } catch (Exception e) {
             notifyError("Camera4 preview setup failed: " + e.getMessage());
         }
@@ -259,6 +298,7 @@ public final class Camera4Backend implements CameraBackend {
             session = null;
         }
         repeatingRequest = null;
+        highSpeedSession = null;
         if (device != null) {
             CameraDevice oldDevice = device;
             device = null;
@@ -332,16 +372,24 @@ public final class Camera4Backend implements CameraBackend {
                 gpuPipeline.close();
                 gpuPipeline = null;
             }
+            int previousFps = selectedFps;
             capabilities.selectExternalCamera(nextCameraId);
             cameraId = capabilities.getCurrentCameraId();
-            List<Size> sizes = capabilities.getExternalCaptureSizes();
+            List<Size> sizes = getSupportedVideoSizes();
             if (sizes.isEmpty()) throw new IllegalStateException("Selected camera has no GPU-compatible video sizes.");
             selectedSize = capabilities.getSelectedVideoSize();
             if (selectedSize == null || !sizes.contains(selectedSize)) selectedSize = sizes.get(0);
-            List<Integer> rates = capabilities.getSupportedFrameRates(selectedSize);
-            selectedFps = rates.contains(selectedFps) ? selectedFps
-                    : capabilities.getMaxFrameRate(selectedSize);
-            if (selectedFps <= 0 || !capabilities.setVideoMode(selectedSize, selectedFps)) {
+            List<Integer> rates = getSupportedFrameRates(selectedSize);
+            selectedFps = rates.contains(previousFps) ? previousFps : getMaxFrameRate(selectedSize);
+            if (selectedFps <= 0) {
+                throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+            }
+            selectedHighSpeedRange = findHighSpeedRange(selectedSize, selectedFps);
+            selectedHighSpeed = selectedHighSpeedRange != null;
+            boolean accepted = selectedHighSpeed
+                    ? setCapabilityHighSpeedMode(selectedSize, selectedFps)
+                    : capabilities.setVideoMode(selectedSize, selectedFps);
+            if (!accepted) {
                 throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
             }
             startGpuPipeline();
@@ -353,7 +401,18 @@ public final class Camera4Backend implements CameraBackend {
     }
 
     @Override public List<Size> getSupportedVideoSizes() {
-        return capabilities.getExternalCaptureSizes();
+        List<Size> sizes = new ArrayList<>(capabilities.getExternalCaptureSizes());
+        for (Size size : capabilities.getExternalHighSpeedCaptureSizes()) {
+            if (!sizes.contains(size)) sizes.add(size);
+        }
+        Collections.sort(sizes, new Comparator<Size>() {
+            @Override public int compare(Size a, Size b) {
+                long areaA = (long) a.getWidth() * a.getHeight();
+                long areaB = (long) b.getWidth() * b.getHeight();
+                return Long.compare(areaB, areaA);
+            }
+        });
+        return sizes;
     }
     @Override public Size getDefaultVideoSize() {
         List<Size> sizes = getSupportedVideoSizes();
@@ -368,7 +427,11 @@ public final class Camera4Backend implements CameraBackend {
     }
     @Override public List<Integer> getSupportedFrameRates(Size size) {
         if (size == null || !getSupportedVideoSizes().contains(size)) return Collections.emptyList();
-        return capabilities.getSupportedFrameRates(size);
+        TreeSet<Integer> rates = new TreeSet<>(capabilities.getSupportedFrameRates(size));
+        for (Range<Integer> range : capabilities.getExternalHighSpeedFrameRates(size)) {
+            rates.add(range.getUpper());
+        }
+        return new ArrayList<>(rates);
     }
     @Override public int getMaxFrameRate(Size size) {
         List<Integer> rates = getSupportedFrameRates(size);
@@ -381,8 +444,12 @@ public final class Camera4Backend implements CameraBackend {
                 || !getSupportedVideoSizes().contains(size)
                 || !getSupportedFrameRates(size).contains(fps)) return false;
 
-        boolean restart = device != null && session != null
-                && (selectedSize == null || !selectedSize.equals(size));
+        Range<Integer> highSpeedRange = findHighSpeedRange(size, fps);
+        boolean nextHighSpeed = highSpeedRange != null;
+        boolean sizeChanged = selectedSize == null || !selectedSize.equals(size);
+        boolean modeChanged = selectedHighSpeed != nextHighSpeed
+                || (nextHighSpeed && selectedFps != fps);
+        boolean restart = device != null && session != null && (sizeChanged || modeChanged);
         if (restart) {
             closeCaptureDevice();
             if (gpuPipeline != null) {
@@ -390,15 +457,38 @@ public final class Camera4Backend implements CameraBackend {
                 gpuPipeline = null;
             }
         }
-        if (!capabilities.setVideoMode(size, fps)) {
+
+        boolean accepted = nextHighSpeed
+                ? setCapabilityHighSpeedMode(size, fps)
+                : capabilities.setVideoMode(size, fps);
+        if (!accepted) {
             if (restart && cameraHandler != null) startGpuPipeline();
             return false;
         }
+
         selectedSize = size;
         selectedFps = fps;
+        selectedHighSpeed = nextHighSpeed;
+        selectedHighSpeedRange = highSpeedRange;
         if (restart && cameraHandler != null) startGpuPipeline();
-        else applyCurrentSettings();
+        else if (!selectedHighSpeed) applyCurrentSettings();
         return true;
+    }
+
+    private Range<Integer> findHighSpeedRange(Size size, int fps) {
+        for (Range<Integer> range : capabilities.getExternalHighSpeedFrameRates(size)) {
+            if (range.getLower() == fps && range.getUpper() == fps) return range;
+        }
+        return null;
+    }
+
+    private boolean setCapabilityHighSpeedMode(Size size, int fps) {
+        try {
+            capabilities.setExternalHighSpeedMode(size, fps);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     @Override public Size getSelectedVideoSize() { return selectedSize; }
@@ -407,17 +497,17 @@ public final class Camera4Backend implements CameraBackend {
     @Override public boolean isCaptureSessionReady() {
         return device != null && session != null && gpuPipeline != null;
     }
-    @Override public boolean supportsManualIso() { return capabilities.supportsManualIso(); }
-    @Override public boolean supportsManualExposure() { return capabilities.supportsManualExposure(); }
+    @Override public boolean supportsManualIso() { return !selectedHighSpeed && capabilities.supportsManualIso(); }
+    @Override public boolean supportsManualExposure() { return !selectedHighSpeed && capabilities.supportsManualExposure(); }
     @Override public Range<Integer> isoRange() { return capabilities.isoRange(); }
     @Override public Range<Long> exposureRange() { return capabilities.exposureRange(); }
     @Override public int[] supportedAwbModes() { return capabilities.supportedAwbModes(); }
     @Override public int[] supportedEffectModes() { return capabilities.supportedEffectModes(); }
-    @Override public boolean supportsManualFocus() { return capabilities.supportsManualFocus(); }
+    @Override public boolean supportsManualFocus() { return !selectedHighSpeed && capabilities.supportsManualFocus(); }
     @Override public float minimumFocusDistance() { return capabilities.minimumFocusDistance(); }
 
     private void applyCurrentSettings() {
-        if (session == null || repeatingRequest == null || recording) return;
+        if (session == null || repeatingRequest == null || recording || selectedHighSpeed) return;
         try {
             capabilities.applySettingsToExternalRequest(repeatingRequest);
             session.setRepeatingRequest(repeatingRequest.build(), null, cameraHandler);
@@ -427,22 +517,27 @@ public final class Camera4Backend implements CameraBackend {
     }
 
     @Override public void setManualFocus(boolean enabled, float distanceDiopters) {
+        if (selectedHighSpeed) return;
         capabilities.setManualFocus(enabled, distanceDiopters);
         applyCurrentSettings();
     }
     @Override public void setColorEffectMode(int mode) {
+        if (selectedHighSpeed) return;
         capabilities.setColorEffectMode(mode);
         applyCurrentSettings();
     }
     @Override public void setManualIso(boolean enabled, int value) {
+        if (selectedHighSpeed) return;
         capabilities.setManualIso(enabled, value);
         applyCurrentSettings();
     }
     @Override public void setManualExposure(boolean enabled, long valueNs) {
+        if (selectedHighSpeed) return;
         capabilities.setManualExposure(enabled, valueNs);
         applyCurrentSettings();
     }
     @Override public void setWhiteBalanceMode(int mode) {
+        if (selectedHighSpeed) return;
         capabilities.setWhiteBalanceMode(mode);
         applyCurrentSettings();
     }
@@ -458,6 +553,13 @@ public final class Camera4Backend implements CameraBackend {
 
     @Override
     public void captureStill() {
+        if (selectedHighSpeed) {
+            if (listener != null) {
+                listener.onImageCaptureError(
+                        "Frame grabs are unavailable during constrained high-speed capture.");
+            }
+            return;
+        }
         if (recordingStarting) {
             notifyError(context.getString(R.string.frame_grab_busy));
             return;
