@@ -80,6 +80,7 @@ public final class Camera4Backend implements CameraBackend {
     private boolean pendingCameraOpen;
     private boolean recording;
     private boolean recordingStarting;
+    private volatile Camera4GpuFramePipeline.FrameStatistics latestGpuStatistics;
 
     private MediaRecorder recorder;
     private ParcelFileDescriptor outputDescriptor;
@@ -214,6 +215,28 @@ public final class Camera4Backend implements CameraBackend {
         gyroStabilizationAvailable = false;
     }
 
+    @Override public String getCamera4Diagnostics() {
+        Camera4GpuFramePipeline.FrameStatistics stats = latestGpuStatistics;
+        String mode = selectedHighSpeed ? "CONSTRAINED HIGH SPEED" : "REGULAR";
+        String gyro = isGyroStabilizationEnabled() ? "ON"
+                : (isGyroStabilizationAvailable() ? "OFF" : "UNAVAILABLE");
+        if (stats == null) {
+            return "CAMERA4 GPU DIAGNOSTICS\\n"
+                    + "Mode: " + mode + "\\n"
+                    + "Requested rate: " + selectedFps + " FPS\\n"
+                    + "GPU pipeline: waiting for camera frames\\n"
+                    + "Gyro stabilization: " + gyro;
+        }
+        return String.format(Locale.US,
+                "CAMERA4 GPU DIAGNOSTICS\\nMode: %s\\nRequested rate: %d FPS"
+                        + "\\nGPU output rate: %.1f FPS\\nFrames received: %d"
+                        + "\\nFrames output: %d\\nEstimated source frame gaps: %d"
+                        + "\\nGPU texture buffers: %d\\nGyro stabilization: %s",
+                mode, selectedFps, stats.renderedFramesPerSecond,
+                stats.receivedFrames, stats.renderedFrames, stats.estimatedSkippedFrames,
+                stats.textureBufferCount, gyro);
+    }
+
     @Override public boolean isGyroStabilizationAvailable() {
         return gyroStabilizationAvailable;
     }
@@ -239,6 +262,7 @@ public final class Camera4Backend implements CameraBackend {
             return;
         }
         if (gpuPipeline != null) gpuPipeline.close();
+        latestGpuStatistics = null;
         gpuPipeline = new Camera4GpuFramePipeline(
                 selectedSize.getWidth(), selectedSize.getHeight(), selectedFps,
                 previewSurface, null, new Camera4GpuFramePipeline.Listener() {
@@ -252,8 +276,7 @@ public final class Camera4Backend implements CameraBackend {
             }
 
             @Override public void onStatistics(Camera4GpuFramePipeline.FrameStatistics statistics) {
-                // Statistics are intentionally exposed by the pipeline for diagnostics.
-                // The production UI will consume them in a later Camera4 status panel.
+                latestGpuStatistics = statistics;
             }
 
             @Override public void onError(String message) {
