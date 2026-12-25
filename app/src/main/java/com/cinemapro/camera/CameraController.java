@@ -905,7 +905,7 @@ public final class CameraController {
                 else if (eis != null || ois != null) actual = "OFF";
                 Rect crop = result.get(CaptureResult.SCALER_CROP_REGION);
                 String cropText = crop == null ? "CROP UNKNOWN" : "CROP " + crop.width() + "×" + crop.height();
-                notifyStabilizationStatus(actual, cropText);
+                notifyStabilizationStatus(stabilizationFallbackReason == null ? actual : actual + " — " + stabilizationFallbackReason, cropText);
             }
         };
     }
