@@ -1300,54 +1300,106 @@ public final class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] menuOptions = new String[]{"Project settings", "Cinema library",
-                "Frame lines", "Audio recording", "Aspect ratio"};
-        new AlertDialog.Builder(this).setTitle("Cinema Pro")
-                .setItems(menuOptions, (dialog, which) -> {
-                    String value = menuOptions[which];
-                    if ("Project settings".equals(value)) showProject();
-                    else if ("Cinema library".equals(value)) showClips();
-                    else if ("Frame lines".equals(value)) {
-                        View lines = findViewById(R.id.frame_lines);
-                        lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-                    } else if ("Audio recording".equals(value)) {
-                        showAudioSettings();
-                    } else if ("Aspect ratio".equals(value)) {
-                        chooseAspectRatio();
-                    }
-                }).show();
+        String[] choices = new String[]{
+                "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
+        };
+        String[] details = new String[]{
+                "Rename the active recording project",
+                "Browse captured video clips and frame grabs",
+                "Show or hide the viewfinder composition guides",
+                audioEnabled ? "Microphone input is enabled" : "Microphone input is disabled"
+        };
+        showOptionPanel("PROJECT MENU", choices, details, "", value -> {
+            closeOptionPanel();
+            if ("PROJECT SETTINGS".equals(value)) showProject();
+            else if ("CINEMA LIBRARY".equals(value)) showClips();
+            else if ("FRAME LINES".equals(value)) {
+                View lines = findViewById(R.id.frame_lines);
+                lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            } else if ("AUDIO RECORDING".equals(value)) {
+                showAudioSettings();
+            }
+        });
     }
 
     private void showAudioSettings() {
-        String[] choices = new String[]{"Microphone on", "Microphone off"};
-        int selected = audioEnabled ? 0 : 1;
-        new AlertDialog.Builder(this).setTitle("Audio recording")
-                .setSingleChoiceItems(choices, selected, (dialog, which) -> {
-                    audioEnabled = which == 0;
-                    preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
-                    Toast.makeText(this, audioEnabled ? "Audio recording enabled." :
-                            "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                }).setNegativeButton("Close", null).show();
+        String[] choices = new String[]{"MICROPHONE ON", "MICROPHONE OFF"};
+        String[] details = new String[]{
+                "Include microphone audio in new video clips",
+                "Record video without audio input"
+        };
+        String original = audioEnabled ? choices[0] : choices[1];
+        showOptionPanel("AUDIO RECORDING", choices, details, original, value -> {
+            audioEnabled = choices[0].equals(value);
+            preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
+            Toast.makeText(this, audioEnabled ? "Audio recording enabled."
+                    : "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void showProject() {
-        String currentName = preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+        if (activeOptionPanel != null) closeOptionPanel();
+        LinearLayout workspace = findViewById(R.id.right_workspace);
+        ScrollView settings = findViewById(R.id.settings_panel);
+        LinearLayout actions = findViewById(R.id.capture_actions);
+        settings.setVisibility(View.GONE);
+
+        activeOptionPanel = new SidebarPanel();
+        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
+        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
+        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView back = panelText("‹", 27, "#E8B64C");
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> closeOptionPanel());
+        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
+        TextView title = panelText("PROJECT SETTINGS", 12, "#E8E8E8");
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
+        activeOptionPanel.addView(header);
+
+        TextView label = panelText("PROJECT NAME", 8, "#858A90");
+        label.setPadding(dp(8), dp(8), 0, dp(4));
+        activeOptionPanel.addView(label);
         EditText name = new EditText(this);
         name.setSingleLine(true);
+        name.setTextSize(14);
+        name.setTextColor(android.graphics.Color.parseColor("#E8E8E8"));
+        name.setHintTextColor(android.graphics.Color.parseColor("#777C82"));
+        name.setHint("Enter project name");
+        name.setPadding(dp(8), dp(4), dp(8), dp(4));
+        name.setBackgroundColor(android.graphics.Color.rgb(5, 6, 7));
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        name.setText(currentName);
-        new AlertDialog.Builder(this).setTitle("Project settings")
-                .setView(name)
-                .setPositiveButton("Save name", (dialog, which) -> {
-                    String value = name.getText().toString().trim();
-                    if (value.isEmpty()) value = "PROJECT 01";
-                    preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
-                    ((TextView) findViewById(R.id.project_title)).setText(value);
-                })
-                .setNeutralButton("Resolution", (dialog, which) -> chooseResolution())
-                .setNegativeButton("Frame rate", (dialog, which) -> chooseFrameRate())
-                .show();
+        name.setText(preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
+        activeOptionPanel.addView(name, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+
+        View spacer = new View(this);
+        activeOptionPanel.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = panelButton("CANCEL");
+        cancel.setOnClickListener(v -> closeOptionPanel());
+        TextView set = panelButton("SET");
+        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
+        set.setOnClickListener(v -> {
+            String value = name.getText().toString().trim();
+            if (value.isEmpty()) value = "PROJECT 01";
+            preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
+            ((TextView) findViewById(R.id.project_title)).setText(value);
+            closeOptionPanel();
+        });
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(40), 1);
+        cancelParams.setMargins(dp(2), dp(5), dp(2), 0);
+        footer.addView(cancel, cancelParams);
+        LinearLayout.LayoutParams setParams = new LinearLayout.LayoutParams(0, dp(40), 1);
+        setParams.setMargins(dp(2), dp(5), dp(2), 0);
+        footer.addView(set, setParams);
+        activeOptionPanel.addView(footer);
+        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
+                new LinearLayout.LayoutParams(-1, 0, 3.15f));
     }
 
     private void showClips() {
