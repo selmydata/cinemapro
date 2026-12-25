@@ -1529,7 +1529,7 @@ public final class MainActivity extends Activity {
         String[] choices = new String[]{"ON", "OFF"};
         String[] details = new String[]{
                 available ? "Gyroscope-assisted rotational correction in the GPU preview and recording path"
-                        : "Unavailable · this camera needs a gyroscope and usable lens calibration",
+                        : "Unavailable · this camera needs a gyroscope, usable lens calibration and a shared real-time timestamp clock",
                 "Disable GPU motion correction"
         };
         String original = camera.isGyroStabilizationEnabled() ? "ON" : "OFF";
