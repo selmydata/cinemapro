@@ -256,7 +256,7 @@ public final class CameraController implements CameraBackend {
                     }
                 }
                 @Override public void onCaptureFailed(CameraCaptureSession activeSession,
-                        CaptureRequest request, CameraCaptureSession.CaptureCallback callback) {
+                        CaptureRequest request, android.hardware.camera2.CaptureFailure failure) {
                     failImageCapture(context.getString(R.string.frame_grab_failed));
                     if (!videoSnapshot && repeatingRequest != null) {
                         try {
