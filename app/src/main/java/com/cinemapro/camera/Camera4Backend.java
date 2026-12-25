@@ -297,14 +297,21 @@ public final class Camera4Backend implements CameraBackend {
         }
         return String.format(Locale.US,
                 "CAMERA4 GPU DIAGNOSTICS\nMode: %s\nRequested rate: %d FPS"
-                        + "\nGPU output rate: %.1f FPS\nFrames received: %d"
-                        + "\nGPU frames output: %d\nEstimated source frame gaps: %d"
+                        + "\nPreview surface rate: %.1f FPS"
+                        + "\nEncoder surface rate: %.1f FPS"
+                        + "\nFrames received: %d"
+                        + "\nGPU output frames: %d"
+                        + "\nPreview frames: %d"
+                        + "\nEncoder surface frames: %d"
+                        + "\nEstimated source frame gaps: %d"
                         + "\nGPU texture buffers: %d\nGyro stabilization: %s"
                         + "\nGyro unavailable reason: %s"
                         + "\nGyro frame sync: %d aligned / %d unsynchronized",
-                mode, selectedFps, stats.renderedFramesPerSecond,
-                stats.receivedFrames, stats.renderedFrames, stats.estimatedSkippedFrames,
-                stats.textureBufferCount, gyro, gyroReason.isEmpty() ? "N/A" : gyroReason,
+                mode, selectedFps, stats.previewFramesPerSecond,
+                stats.encoderSurfaceFramesPerSecond, stats.receivedFrames,
+                stats.renderedFrames, stats.previewFrames, stats.encoderSurfaceFrames,
+                stats.estimatedSkippedFrames, stats.textureBufferCount,
+                gyro, gyroReason.isEmpty() ? "N/A" : gyroReason,
                 gyroSynced, gyroUnsynced);
     }
 
