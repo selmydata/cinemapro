@@ -639,7 +639,22 @@ public final class MainActivity extends Activity {
         String[] options = new String[]{
                 "16:9", "21:9", "1.59:1", "65:24", "4:3", "4:3 (Full Sensor)"
         };
-        pick("Aspect ratio", options, value -> {
+        String sensorDetail = "Uses the active sensor array";
+        if (camera != null && camera.getSensorAspectRatio() > 0d) {
+            sensorDetail = String.format(Locale.US, "Active sensor array · %.2f:1",
+                    camera.getSensorAspectRatio());
+        } else {
+            sensorDetail = "Sensor dimensions unavailable · uses current preview bounds";
+        }
+        String[] details = new String[]{
+                "Widescreen framing guide",
+                "Ultra-wide cinematic framing guide",
+                "Classic 1.59:1 framing guide",
+                "Extra-wide 65:24 framing guide",
+                "Traditional 4:3 framing guide",
+                sensorDetail
+        };
+        showOptionPanel("ASPECT RATIO", options, details, aspectRatio, value -> {
             aspectRatio = value;
             preferences.edit().putString(PREF_ASPECT_RATIO, value).apply();
             refresh();
@@ -968,12 +983,27 @@ public final class MainActivity extends Activity {
         if (!cameraReady()) return;
         int[] modes = camera.supportedAwbModes();
         List<String> choices = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         choices.add("AUTO");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) choices.add("DAYLIGHT");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) choices.add("CLOUDY");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) choices.add("TUNGSTEN");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) choices.add("FLUORESCENT");
-        pick("White balance", choices.toArray(new String[0]), value -> {
+        details.add("Camera continuously estimates scene color temperature");
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) {
+            choices.add("DAYLIGHT");
+            details.add("Fixed daylight white-balance preset");
+        }
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) {
+            choices.add("CLOUDY");
+            details.add("Warmer daylight preset for overcast conditions");
+        }
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) {
+            choices.add("TUNGSTEN");
+            details.add("Warm indoor incandescent-light preset");
+        }
+        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) {
+            choices.add("FLUORESCENT");
+            details.add("Fluorescent-light correction preset");
+        }
+        showOptionPanel("WHITE BALANCE", choices.toArray(new String[0]),
+                details.toArray(new String[0]), wb, value -> {
             wb = value;
             applyWhiteBalance();
             refresh();
