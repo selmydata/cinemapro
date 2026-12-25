@@ -324,6 +324,9 @@ public final class MainActivity extends Activity {
                         deferredLensRestoreId = null;
                         if (camera != null && !restoreId.equals(camera.getCurrentCameraId())) {
                             if (camera.switchCamera(restoreId)) {
+                                lens = camera.getLensLabel(restoreId);
+                                preferences.edit().putString(PREF_CAMERA_ID, restoreId).apply();
+                                refresh();
                                 status.setText("RESTORING CAMERA");
                                 return;
                             }
