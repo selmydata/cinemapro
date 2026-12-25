@@ -288,7 +288,7 @@ public final class CameraController implements CameraBackend {
         int durationLimit = minDurationNs > 0L
                 ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : 30;
 
-        int[] commonRates = new int[]{15, 24, 25, 30, 48, 50, 60};
+        int[] commonRates = new int[]{15, 24, 25, 30, 48, 50, 60, 90};
         TreeSet<Integer> result = new TreeSet<>();
         for (Range<Integer> range : ranges) {
             for (int rate : commonRates) {
@@ -299,6 +299,10 @@ public final class CameraController implements CameraBackend {
             }
         }
         return new ArrayList<>(result);
+    }
+
+    int getExternalRecommendedVideoBitRate(Size size, int fps) {
+        return recommendedVideoBitRate(size, fps);
     }
 
     int getExternalMaxFrameRate(Size size) {
