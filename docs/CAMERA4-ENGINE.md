@@ -20,6 +20,7 @@ Camera4 is a parallel, experimental capture engine. It must not replace or silen
 - Copies each incoming frame into a bounded ring of RGBA framebuffer textures.
 - Targets approximately 48 MiB of intermediate texture memory and uses one to three slots depending on frame dimensions. A single full-resolution slot is the minimum, so very high resolutions can exceed that target.
 - Renders the processed texture to the application preview Surface and/or the input Surface supplied by `MediaRecorder`.
+- Requests EGL swap interval zero on preview and encoder outputs to avoid unnecessary display-vsync pacing. Devices may reject this; actual output throughput remains measured and device/encoder dependent.
 - Applies the camera frame timestamp to encoder output through `eglPresentationTimeANDROID`.
 - Reports rendered throughput and a timestamp-derived estimate of skipped camera frames.
 - Runs EGL and GLES work on a dedicated `HandlerThread`.
