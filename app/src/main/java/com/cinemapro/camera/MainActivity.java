@@ -1465,7 +1465,7 @@ public final class MainActivity extends Activity {
         String[] choices = new String[]{"CAMERA2", "CAMERA4"};
         String[] details = new String[]{
                 "Stable engine using the existing Camera2 capture pipeline",
-                "Experimental engine. GPU pipeline groundwork exists but is not yet connected to active capture."
+                "Experimental independent GPU capture, recording and optional gyroscope stabilization."
         };
         String original = CameraEngineFactory.getDisplayName(
                 preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2));
