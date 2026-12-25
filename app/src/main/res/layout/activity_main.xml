@@ -163,6 +163,15 @@
                     android:letterSpacing="0.04" />
 
                 <TextView
+                    android:id="@+id/stabilization_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="14dp"
+                    android:text="STAB UNKNOWN · CROP UNKNOWN"
+                    android:textColor="#BFC1C4"
+                    android:textSize="9sp" />
+
+                <TextView
                     android:id="@+id/hdr_readout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -419,6 +428,11 @@
 
                 <include
                     android:id="@+id/focus_control"
+                    layout="@layout/control_item"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp" />
+                <include
+                    android:id="@+id/stabilization_control"
                     layout="@layout/control_item"
                     android:layout_width="match_parent"
                     android:layout_height="54dp" />
