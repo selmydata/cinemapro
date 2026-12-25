@@ -1186,7 +1186,8 @@ public final class MainActivity extends Activity {
             String original, java.util.function.Consumer<String> result) {
         LinearLayout workspace = findViewById(R.id.right_workspace);
         ScrollView settings = findViewById(R.id.settings_panel);
-                if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+
         activePanelOriginal = original;
         activePanelSelected = original;
         activePanelIso = iso;
@@ -1194,61 +1195,50 @@ public final class MainActivity extends Activity {
         activePanelResult = result;
         settings.setVisibility(View.GONE);
 
-        activeOptionPanel = new SidebarPanel();
-        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
-        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
-        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
+        activeOptionPanel = (LinearLayout) getLayoutInflater()
+                .inflate(R.layout.panel_option_list, workspace, false);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView back = panelText("‹", 27, "#E8B64C");
-        back.setGravity(Gravity.CENTER);
+        TextView back = activeOptionPanel.findViewById(R.id.option_panel_back);
+        TextView heading = activeOptionPanel.findViewById(R.id.option_panel_title);
+        TextView cancel = activeOptionPanel.findViewById(R.id.option_panel_cancel);
+        TextView set = activeOptionPanel.findViewById(R.id.option_panel_set);
+        LinearLayout rows = activeOptionPanel.findViewById(R.id.option_panel_rows);
+
+        heading.setText(title.toUpperCase(Locale.US));
         back.setOnClickListener(v -> cancelOptionPanel());
-        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
-        TextView heading = panelText(title.toUpperCase(Locale.US), 12, "#E8E8E8");
-        heading.setLetterSpacing(0.06f);
-        header.addView(heading, new LinearLayout.LayoutParams(0, dp(36), 1));
-        activeOptionPanel.addView(header);
+        cancel.setOnClickListener(v -> cancelOptionPanel());
+        set.setOnClickListener(v -> closeOptionPanel());
 
-        ScrollView list = new ScrollView(this);
-        list.setFillViewport(false);
-        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
         for (int index = 0; index < choices.length; index++) {
             final String choice = choices[index];
-            String detail = details != null && index < details.length && details[index] != null
+            final String detail = details != null && index < details.length && details[index] != null
                     ? details[index] : panelChoiceDescription(title, choice);
-            LinearLayout row = new LinearLayout(this);
-            row.setTag(choice);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(9), dp(5), dp(7), dp(5));
 
-            LinearLayout titleLine = new LinearLayout(this);
-            titleLine.setGravity(Gravity.CENTER_VERTICAL);
-            titleLine.setOrientation(LinearLayout.HORIZONTAL);
-            TextView label = panelText(choice, 12, choice.equals(original) ? "#E8B64C" : "#D5D6D8");
-            label.setMaxLines(1);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            titleLine.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView marker = panelText(choice.equals(original) ? "●" : "○", 9,
-                    choice.equals(original) ? "#E8B64C" : "#656A70");
-            marker.setGravity(Gravity.CENTER);
-            titleLine.addView(marker, new LinearLayout.LayoutParams(dp(18), -2));
-            row.addView(titleLine);
+            LinearLayout row = (LinearLayout) getLayoutInflater()
+                    .inflate(R.layout.item_option_choice, rows, false);
+            row.setTag(choice);
+
+            TextView label = row.findViewById(R.id.option_choice_label);
+            TextView marker = row.findViewById(R.id.option_choice_marker);
+            TextView subline = row.findViewById(R.id.option_choice_detail);
+
+            boolean selected = choice.equals(original);
+            label.setText(choice);
+            label.setTextColor(android.graphics.Color.parseColor(
+                    selected ? "#E8B64C" : "#D5D6D8"));
+            marker.setText(selected ? "●" : "○");
+            marker.setTextColor(android.graphics.Color.parseColor(
+                    selected ? "#E8B64C" : "#656A70"));
 
             if ("FRAME RATE".equals(title)) {
-                TextView subline = panelText(detail, 8, "#858A90");
-                subline.setMaxLines(1);
-                subline.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                row.addView(subline);
+                subline.setText(detail);
+                subline.setVisibility(View.VISIBLE);
             }
 
-            row.setBackgroundColor(choice.equals(original)
+            row.setBackgroundColor(selected
                     ? android.graphics.Color.rgb(5, 6, 7)
                     : android.graphics.Color.TRANSPARENT);
+
             if ("LENS DISCOVERY".equals(title)) {
                 final String cameraSpecification = detail;
                 row.setOnLongClickListener(v -> {
@@ -1262,6 +1252,7 @@ public final class MainActivity extends Activity {
                     return true;
                 });
             }
+
             row.setOnClickListener(v -> {
                 if (activePanelResult != null) activePanelResult.accept(choice);
                 if (activeOptionPanel == null) return;
@@ -1270,29 +1261,10 @@ public final class MainActivity extends Activity {
                 activePanelSelected = appliedChoice;
                 updatePanelRowSelection(rows, appliedChoice);
             });
-            rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            View divider = new View(this);
-            divider.setBackgroundColor(android.graphics.Color.rgb(42, 44, 47));
-            rows.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
-        }
-        list.addView(rows);
-        activeOptionPanel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout footer = new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cancel = panelButton("CANCEL");
-        cancel.setOnClickListener(v -> cancelOptionPanel());
-        TextView set = panelButton("SET");
-        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
-        set.setOnClickListener(v -> closeOptionPanel());
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        buttonParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(cancel, buttonParams);
-        LinearLayout.LayoutParams setParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        setParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(set, setParams);
-        activeOptionPanel.addView(footer);
+            rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+
         workspace.addView(activeOptionPanel, 0,
                 new LinearLayout.LayoutParams(-1, -1));
     }
@@ -1484,6 +1456,11 @@ public final class MainActivity extends Activity {
 
         activeOptionPanel = (LinearLayout) getLayoutInflater()
                 .inflate(R.layout.panel_project_settings, workspace, false);
+
+        TextView projectResolution = activeOptionPanel.findViewById(R.id.project_settings_resolution);
+        TextView projectFps = activeOptionPanel.findViewById(R.id.project_settings_fps);
+        projectResolution.setText(resolution);
+        projectFps.setText(fps);
 
         EditText name = activeOptionPanel.findViewById(R.id.project_name_input);
         name.setText(preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
