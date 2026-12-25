@@ -5,8 +5,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.Intent;
+import android.content.ContentUris;
 import android.content.IntentFilter;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
@@ -24,6 +26,8 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -48,6 +52,7 @@ public final class MainActivity extends Activity {
     private static final String PREF_AUDIO_ENABLED = "audio_enabled";
     private static final String PREF_CAMERA_ID = "camera_id";
     private static final String PREF_FOCUS = "focus_mode";
+    private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
     private CameraController camera;
     private SurfaceView preview;
@@ -63,6 +68,7 @@ public final class MainActivity extends Activity {
     private String lens = "1×";
     private String look = "STANDARD";
     private String focus = "AF";
+    private String aspectRatio = "16:9";
     private boolean previewSurfaceReady;
     private boolean initializedCameraMode;
     private boolean recording;
@@ -101,6 +107,7 @@ public final class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
         preview = findViewById(R.id.camera_preview);
         status = findViewById(R.id.status_text);
         ((TextView) findViewById(R.id.project_title)).setText(
@@ -112,6 +119,7 @@ public final class MainActivity extends Activity {
         setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
         setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
         setControl(R.id.look_control, "LOOK", look, this::chooseLook);
+        setControl(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
         setControl(R.id.lens_control, "LENS", lens, this::chooseLens);
         setControl(R.id.iso_control, "ISO", iso, this::chooseIso);
         setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
@@ -167,6 +175,7 @@ public final class MainActivity extends Activity {
         update(R.id.resolution_control, resolution);
         update(R.id.fps_control, fps);
         update(R.id.look_control, look);
+        update(R.id.aspect_control, aspectRatio);
         update(R.id.lens_control, lens);
         update(R.id.iso_control, iso);
         update(R.id.wb_control, wb);
@@ -374,7 +383,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onImageCaptured(String savedLocation) {
                 runOnUiThread(() -> {
-                    status.setText("CAMERA READY");
+                    status.setText(recording ? "RECORDING" : "CAMERA READY");
                     refreshClipSummary();
                     String destination = savedLocation.startsWith("content://")
                             ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
@@ -385,7 +394,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onImageCaptureError(String message) {
                 runOnUiThread(() -> {
-                    status.setText("CAMERA READY");
+                    status.setText(recording ? "RECORDING" : "CAMERA READY");
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
                 });
             }
@@ -510,8 +519,7 @@ public final class MainActivity extends Activity {
     private void adjustPreviewBounds() {
         if (selectedSize == null) return;
         FrameLayout container = findViewById(R.id.viewfinder_container);
-        View guides = findViewById(R.id.frame_lines);
-        if (container == null || preview == null || guides == null) return;
+        if (container == null || preview == null) return;
 
         int availableWidth = container.getWidth()
                 - container.getPaddingLeft() - container.getPaddingRight();
@@ -519,20 +527,80 @@ public final class MainActivity extends Activity {
                 - container.getPaddingTop() - container.getPaddingBottom();
         if (availableWidth <= 0 || availableHeight <= 0) return;
 
-        double aspectRatio = (double) selectedSize.getWidth() / selectedSize.getHeight();
+        double sourceRatio = (double) selectedSize.getWidth() / selectedSize.getHeight();
         int previewWidth = availableWidth;
-        int previewHeight = (int) Math.round(previewWidth / aspectRatio);
+        int previewHeight = (int) Math.round(previewWidth / sourceRatio);
         if (previewHeight > availableHeight) {
             previewHeight = availableHeight;
-            previewWidth = (int) Math.round(previewHeight * aspectRatio);
+            previewWidth = (int) Math.round(previewHeight * sourceRatio);
         }
 
-        FrameLayout.LayoutParams previewParams =
-                new FrameLayout.LayoutParams(previewWidth, previewHeight, Gravity.CENTER);
-        FrameLayout.LayoutParams guideParams =
-                new FrameLayout.LayoutParams(previewWidth, previewHeight, Gravity.CENTER);
-        preview.setLayoutParams(previewParams);
-        guides.setLayoutParams(guideParams);
+        preview.setLayoutParams(new FrameLayout.LayoutParams(
+                previewWidth, previewHeight, Gravity.CENTER));
+        updateAspectFraming(previewWidth, previewHeight);
+    }
+
+    private double getSelectedAspectRatio() {
+        if ("4:3 (Full Sensor)".equals(aspectRatio) && camera != null) {
+            double sensorRatio = camera.getSensorAspectRatio();
+            if (sensorRatio > 0d) return sensorRatio;
+        }
+        String[] parts = aspectRatio.split(":");
+        try {
+            return Double.parseDouble(parts[0]) / Double.parseDouble(parts[1]);
+        } catch (Exception ignored) {
+            return selectedSize == null ? 16d / 9d
+                    : (double) selectedSize.getWidth() / selectedSize.getHeight();
+        }
+    }
+
+    private void updateAspectFraming(int previewWidth, int previewHeight) {
+        View guides = findViewById(R.id.frame_lines);
+        View top = findViewById(R.id.aspect_mask_top);
+        View bottom = findViewById(R.id.aspect_mask_bottom);
+        View left = findViewById(R.id.aspect_mask_left);
+        View right = findViewById(R.id.aspect_mask_right);
+        if (guides == null || top == null || bottom == null || left == null || right == null) return;
+
+        double sourceRatio = (double) previewWidth / previewHeight;
+        double targetRatio = getSelectedAspectRatio();
+        int frameWidth = previewWidth;
+        int frameHeight = previewHeight;
+        if (targetRatio > sourceRatio) {
+            frameHeight = Math.max(1, (int) Math.round(previewWidth / targetRatio));
+        } else if (targetRatio < sourceRatio) {
+            frameWidth = Math.max(1, (int) Math.round(previewHeight * targetRatio));
+        }
+
+        guides.setLayoutParams(new FrameLayout.LayoutParams(frameWidth, frameHeight, Gravity.CENTER));
+        int horizontalInset = Math.max(0, (previewWidth - frameWidth) / 2);
+        int verticalInset = Math.max(0, (previewHeight - frameHeight) / 2);
+
+        setAspectMask(top, previewWidth, verticalInset, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        setAspectMask(bottom, previewWidth, verticalInset, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        setAspectMask(left, horizontalInset, previewHeight, Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        setAspectMask(right, horizontalInset, previewHeight, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+    }
+
+    private void setAspectMask(View mask, int width, int height, int gravity) {
+        if (width <= 0 || height <= 0) {
+            mask.setVisibility(View.GONE);
+            return;
+        }
+        mask.setLayoutParams(new FrameLayout.LayoutParams(width, height, gravity));
+        mask.setVisibility(View.VISIBLE);
+    }
+
+    private void chooseAspectRatio() {
+        String[] options = new String[]{
+                "16:9", "21:9", "1.59:1", "65:24", "4:3", "4:3 (Full Sensor)"
+        };
+        pick("Aspect ratio", options, value -> {
+            aspectRatio = value;
+            preferences.edit().putString(PREF_ASPECT_RATIO, value).apply();
+            refresh();
+            adjustPreviewBounds();
+        });
     }
 
     private int parseFps() {
@@ -631,6 +699,11 @@ public final class MainActivity extends Activity {
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE)) labels.add("NEGATIVE");
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add("SOLARIZE");
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add("POSTERIZE");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_EMBOSS)) labels.add("EMBOSS");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SKETCH)) labels.add("SKETCH");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEON)) labels.add("NEON");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD)) labels.add("BLACKBOARD");
+        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD)) labels.add("WHITEBOARD");
         if (labels.isEmpty()) {
             unsupported("Camera color effects");
             return;
@@ -652,6 +725,11 @@ public final class MainActivity extends Activity {
             case "NEGATIVE": mode = CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE; break;
             case "SOLARIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE; break;
             case "POSTERIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE; break;
+            case "EMBOSS": mode = CaptureRequest.CONTROL_EFFECT_MODE_EMBOSS; break;
+            case "SKETCH": mode = CaptureRequest.CONTROL_EFFECT_MODE_SKETCH; break;
+            case "NEON": mode = CaptureRequest.CONTROL_EFFECT_MODE_NEON; break;
+            case "BLACKBOARD": mode = CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD; break;
+            case "WHITEBOARD": mode = CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD; break;
             default: mode = CaptureRequest.CONTROL_EFFECT_MODE_OFF; look = "STANDARD";
         }
         if (contains(camera.supportedEffectModes(), mode)) {
@@ -679,18 +757,28 @@ public final class MainActivity extends Activity {
             labels[i] = camera.getLensLabel(ids.get(i));
             if (ids.get(i).equals(camera.getCurrentCameraId())) selected = i;
         }
-        new AlertDialog.Builder(this).setTitle("Camera lens")
-                .setItems(labels, (dialog, which) -> {
-                    String nextId = ids.get(which);
-                    if (camera.switchCamera(nextId)) {
-                        lens = labels[which];
+        new AlertDialog.Builder(this).setTitle("Discovered camera lenses")
+                .setItems(labels, (dialog, which) -> showLensDetails(ids.get(which)))
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void showLensDetails(String cameraId) {
+        String details = camera.getLensDetails(cameraId);
+        new AlertDialog.Builder(this)
+                .setTitle("Lens discovery · " + camera.getLensLabel(cameraId))
+                .setMessage(details)
+                .setPositiveButton("Use this lens", (dialog, which) -> {
+                    if (camera.switchCamera(cameraId)) {
+                        lens = camera.getLensLabel(cameraId);
                         status.setText("SWITCHING CAMERA");
                         refresh();
                     } else {
                         Toast.makeText(this, "Camera switch was rejected; current lens is unchanged.",
                                 Toast.LENGTH_LONG).show();
                     }
-                }).setNegativeButton("Cancel", null).show();
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private void chooseFocus() {
@@ -898,10 +986,6 @@ public final class MainActivity extends Activity {
 
     private void captureFrame() {
         if (!cameraReady()) return;
-        if (camera.isRecording()) {
-            Toast.makeText(this, "Stop recording before grabbing a frame.", Toast.LENGTH_SHORT).show();
-            return;
-        }
         status.setText("GRABBING FRAME");
         camera.captureStill();
     }
@@ -936,7 +1020,7 @@ public final class MainActivity extends Activity {
 
     private void showMenu() {
         pick("Cinema Pro", new String[]{"Project settings", "Cinema library",
-                "Frame lines", "Audio recording"}, value -> {
+                "Frame lines", "Audio recording", "Aspect ratio"}, value -> {
             if ("Project settings".equals(value)) showProject();
             else if ("Cinema library".equals(value)) showClips();
             else if ("Frame lines".equals(value)) {
@@ -944,6 +1028,8 @@ public final class MainActivity extends Activity {
                 lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
             } else if ("Audio recording".equals(value)) {
                 showAudioSettings();
+            } else if ("Aspect ratio".equals(value)) {
+                chooseAspectRatio();
             }
         });
     }
@@ -1074,15 +1160,83 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshClipSummary() {
-        TextView summary = findViewById(R.id.empty_clips);
-        if (summary == null) return;
+        LinearLayout reel = findViewById(R.id.clip_reel);
+        HorizontalScrollView reelScroll = findViewById(R.id.clip_reel_scroll);
+        if (reel == null || reelScroll == null) return;
+        reel.removeAllViews();
         if (!canReadCinemaMedia()) {
-            summary.setText("STORAGE PERMISSION REQUIRED");
+            addReelEmptyState(reel, "STORAGE PERMISSION REQUIRED");
             return;
         }
         List<MediaItem> items = queryCinemaMedia();
-        summary.setText(items.isEmpty() ? "NO CLIPS RECORDED"
-                : items.size() + " FILES  ·  TAP ALL FILES");
+        if (items.isEmpty()) {
+            addReelEmptyState(reel, "NO CLIPS RECORDED");
+            return;
+        }
+        int count = Math.min(items.size(), 12);
+        for (int i = 0; i < count; i++) addReelItem(reel, items.get(i));
+        reelScroll.post(() -> reelScroll.scrollTo(0, 0));
+    }
+
+    private void addReelEmptyState(LinearLayout reel, String message) {
+        TextView empty = new TextView(this);
+        empty.setText(message);
+        empty.setTextColor(0xFF686D73);
+        empty.setTextSize(10f);
+        empty.setGravity(Gravity.CENTER_VERTICAL);
+        empty.setPadding(dp(12), 0, dp(12), 0);
+        reel.addView(empty, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void addReelItem(LinearLayout reel, MediaItem item) {
+        FrameLayout tile = new FrameLayout(this);
+        tile.setBackgroundColor(0xFF22262A);
+        tile.setContentDescription(item.name);
+        ImageView thumbnail = new ImageView(this);
+        thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumbnail.setBackgroundColor(0xFF22262A);
+        Bitmap bitmap = loadMediaThumbnail(item);
+        if (bitmap != null) thumbnail.setImageBitmap(bitmap);
+        tile.addView(thumbnail, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        TextView kind = new TextView(this);
+        kind.setText(item.video ? "VIDEO" : "FRAME");
+        kind.setTextColor(0xFFFFFFFF);
+        kind.setTextSize(8f);
+        kind.setLetterSpacing(0.06f);
+        kind.setPadding(dp(5), dp(2), dp(5), dp(2));
+        kind.setBackgroundColor(0xAA000000);
+        FrameLayout.LayoutParams kindParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        tile.addView(kind, kindParams);
+        tile.setOnClickListener(v -> openMediaItem(item));
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(104), dp(62));
+        params.setMargins(dp(4), dp(4), dp(4), dp(4));
+        reel.addView(tile, params);
+    }
+
+    private Bitmap loadMediaThumbnail(MediaItem item) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                return getContentResolver().loadThumbnail(item.uri, new Size(dp(104), dp(62)), null);
+            }
+            long id = ContentUris.parseId(item.uri);
+            return item.video
+                    ? MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), id,
+                            MediaStore.Video.Thumbnails.MINI_KIND, null)
+                    : MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(), id,
+                            MediaStore.Images.Thumbnails.MINI_KIND, null);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
