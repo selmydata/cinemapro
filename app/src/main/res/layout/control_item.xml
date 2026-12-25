@@ -3,13 +3,15 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layout_margin="1dp"
-    android:background="#050505"
+    android:background="@drawable/control_cell_bg"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingStart="4dp"
-    android:paddingTop="1dp"
-    android:paddingEnd="3dp"
-    android:paddingBottom="1dp">
+    android:paddingStart="6dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="2dp">
 
     <TextView
         android:id="@+id/control_label"
@@ -18,7 +20,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="CONTROL"
-        android:textColor="#B8B8B8"
+        android:textColor="#D0D0D0"
         android:textSize="6sp" />
 
     <TextView
@@ -29,6 +31,7 @@
         android:maxLines="1"
         android:singleLine="true"
         android:text="VALUE"
-        android:textColor="#E8B64C"
-        android:textSize="10sp" />
+        android:textColor="#F4A51C"
+        android:textSize="11sp"
+        android:textStyle="bold" />
 </LinearLayout>

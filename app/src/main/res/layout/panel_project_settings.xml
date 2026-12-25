@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#101114"
+    android:orientation="vertical"
+    android:paddingStart="8dp"
+    android:paddingTop="3dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="5dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/project_panel_back"
+            android:layout_width="34dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="‹"
+            android:textColor="#E8B64C"
+            android:textSize="27sp" />
+
+        <TextView
+            android:id="@+id/project_panel_title"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:text="PROJECT SETTINGS"
+            android:textColor="#E8E8E8"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:gravity="bottom"
+        android:paddingStart="8dp"
+        android:paddingBottom="4dp"
+        android:text="PROJECT NAME"
+        android:textColor="#858A90"
+        android:textSize="8sp" />
+
+    <EditText
+        android:id="@+id/project_name_input"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="#050607"
+        android:hint="Enter project name"
+        android:inputType="textCapSentences"
+        android:maxLines="1"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:singleLine="true"
+        android:textColor="#E8E8E8"
+        android:textColorHint="#777C82"
+        android:textSize="14sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="45dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/project_panel_cancel"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_margin="2dp"
+            android:background="#050607"
+            android:gravity="center"
+            android:text="CANCEL"
+            android:textColor="#BFC1C4"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/project_panel_set"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_margin="2dp"
+            android:background="#050607"
+            android:gravity="center"
+            android:text="SET"
+            android:textColor="#E8B64C"
+            android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>

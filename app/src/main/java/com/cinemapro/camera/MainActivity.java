@@ -3,12 +3,14 @@ package com.cinemapro.camera;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.ContentUris;
 import android.content.IntentFilter;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.drawable.ColorDrawable;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
@@ -1184,8 +1186,7 @@ public final class MainActivity extends Activity {
             String original, java.util.function.Consumer<String> result) {
         LinearLayout workspace = findViewById(R.id.right_workspace);
         ScrollView settings = findViewById(R.id.settings_panel);
-        LinearLayout actions = findViewById(R.id.capture_actions);
-        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+                if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
         activePanelOriginal = original;
         activePanelSelected = original;
         activePanelIso = iso;
@@ -1292,8 +1293,8 @@ public final class MainActivity extends Activity {
         setParams.setMargins(dp(2), dp(5), dp(2), 0);
         footer.addView(set, setParams);
         activeOptionPanel.addView(footer);
-        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
-                new LinearLayout.LayoutParams(-1, 0, 3.15f));
+        workspace.addView(activeOptionPanel, 0,
+                new LinearLayout.LayoutParams(-1, -1));
     }
 
     private String currentPanelChoice(String title, String[] choices, String fallback) {
@@ -1476,67 +1477,31 @@ public final class MainActivity extends Activity {
 
     private void showProject() {
         if (activeOptionPanel != null) closeOptionPanel();
+
         LinearLayout workspace = findViewById(R.id.right_workspace);
         ScrollView settings = findViewById(R.id.settings_panel);
-        LinearLayout actions = findViewById(R.id.capture_actions);
         settings.setVisibility(View.GONE);
 
-        activeOptionPanel = new SidebarPanel();
-        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
-        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
-        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
+        activeOptionPanel = (LinearLayout) getLayoutInflater()
+                .inflate(R.layout.panel_project_settings, workspace, false);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView back = panelText("‹", 27, "#E8B64C");
-        back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> closeOptionPanel());
-        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
-        TextView title = panelText("PROJECT SETTINGS", 12, "#E8E8E8");
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
-        activeOptionPanel.addView(header);
-
-        TextView label = panelText("PROJECT NAME", 8, "#858A90");
-        label.setPadding(dp(8), dp(8), 0, dp(4));
-        activeOptionPanel.addView(label);
-        EditText name = new EditText(this);
-        name.setSingleLine(true);
-        name.setTextSize(14);
-        name.setTextColor(android.graphics.Color.parseColor("#E8E8E8"));
-        name.setHintTextColor(android.graphics.Color.parseColor("#777C82"));
-        name.setHint("Enter project name");
-        name.setPadding(dp(8), dp(4), dp(8), dp(4));
-        name.setBackgroundColor(android.graphics.Color.rgb(5, 6, 7));
-        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        EditText name = activeOptionPanel.findViewById(R.id.project_name_input);
         name.setText(preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
-        activeOptionPanel.addView(name, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
-        View spacer = new View(this);
-        activeOptionPanel.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout footer = new LinearLayout(this);
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cancel = panelButton("CANCEL");
-        cancel.setOnClickListener(v -> closeOptionPanel());
-        TextView set = panelButton("SET");
-        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
-        set.setOnClickListener(v -> {
+        activeOptionPanel.findViewById(R.id.project_panel_back)
+                .setOnClickListener(v -> closeOptionPanel());
+        activeOptionPanel.findViewById(R.id.project_panel_cancel)
+                .setOnClickListener(v -> closeOptionPanel());
+        activeOptionPanel.findViewById(R.id.project_panel_set).setOnClickListener(v -> {
             String value = name.getText().toString().trim();
             if (value.isEmpty()) value = "PROJECT 01";
             preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
             ((TextView) findViewById(R.id.project_title)).setText(value);
             closeOptionPanel();
         });
-        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        cancelParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(cancel, cancelParams);
-        LinearLayout.LayoutParams setParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        setParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(set, setParams);
-        activeOptionPanel.addView(footer);
-        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
-                new LinearLayout.LayoutParams(-1, 0, 3.15f));
+
+        workspace.addView(activeOptionPanel, 0,
+                new LinearLayout.LayoutParams(-1, -1));
     }
 
     private void showClips() {
@@ -1545,30 +1510,77 @@ public final class MainActivity extends Activity {
                     REQUEST_STORAGE_PERMISSION);
             return;
         }
+
         List<MediaItem> items = queryCinemaMedia();
-        if (items.isEmpty()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("All files")
-                    .setMessage("No Cinema Pro recordings or frame grabs were found.")
-                    .setPositiveButton("OK", null)
-                    .show();
-            return;
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        View gallery = getLayoutInflater().inflate(R.layout.dialog_clip_gallery, null, false);
+        dialog.setContentView(gallery);
+
+        String projectName = preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+        ((TextView) gallery.findViewById(R.id.gallery_title))
+                .setText(projectName + "  /  ALL FILES");
+        ((TextView) gallery.findViewById(R.id.gallery_subtitle))
+                .setText("Clips and frame grabs  ·  " + items.size());
+
+        gallery.findViewById(R.id.gallery_back).setOnClickListener(v -> dialog.dismiss());
+        gallery.findViewById(R.id.gallery_close).setOnClickListener(v -> dialog.dismiss());
+
+        LinearLayout rows = gallery.findViewById(R.id.gallery_rows);
+        TextView empty = gallery.findViewById(R.id.gallery_empty);
+        rows.removeAllViews();
+        empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+
+        SimpleDateFormat dateFormat = new SimpleDateFormat("MMM d  ·  HH:mm", Locale.getDefault());
+        for (int first = 0; first < items.size(); first += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+
+            for (int column = 0; column < 2; column++) {
+                int index = first + column;
+                if (index >= items.size()) {
+                    View spacer = new View(this);
+                    row.addView(spacer, new LinearLayout.LayoutParams(0, dp(112), 1f));
+                    continue;
+                }
+
+                MediaItem item = items.get(index);
+                View tile = getLayoutInflater().inflate(R.layout.item_clip_gallery, row, false);
+                LinearLayout.LayoutParams tileParams =
+                        new LinearLayout.LayoutParams(0, dp(112), 1f);
+                tileParams.setMargins(dp(5), dp(5), dp(5), dp(5));
+                row.addView(tile, tileParams);
+
+                TextView clipTitle = tile.findViewById(R.id.gallery_clip_title);
+                TextView clipMeta = tile.findViewById(R.id.gallery_clip_meta);
+                TextView clipType = tile.findViewById(R.id.gallery_clip_duration);
+                ImageView thumbnail = tile.findViewById(R.id.gallery_thumbnail);
+
+                clipTitle.setText(item.name);
+                clipMeta.setText((item.video ? "VIDEO" : "STILL FRAME")
+                        + "  ·  " + dateFormat.format(new Date(item.dateAdded * 1000L)));
+                clipType.setText("TAP TO OPEN");
+                thumbnail.setContentDescription(
+                        (item.video ? "Video thumbnail: " : "Frame thumbnail: ") + item.name);
+
+                Bitmap bitmap = loadMediaThumbnail(item);
+                if (bitmap != null) thumbnail.setImageBitmap(bitmap);
+                tile.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    openMediaItem(item);
+                });
+            }
+            rows.addView(row, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
 
-        SimpleDateFormat dateFormat = new SimpleDateFormat("MMM d · HH:mm", Locale.getDefault());
-        String[] labels = new String[items.size()];
-        for (int i = 0; i < items.size(); i++) {
-            MediaItem item = items.get(i);
-            String kind = item.video ? "VIDEO" : "FRAME";
-            labels[i] = kind + "   " + item.name + "   ·   " +
-                    dateFormat.format(new Date(item.dateAdded * 1000L));
+        dialog.setCancelable(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(android.graphics.Color.BLACK));
+            dialog.getWindow().setLayout(
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
         }
-        new AlertDialog.Builder(this)
-                .setTitle("All files · " + items.size())
-                .setItems(labels, (dialog, which) -> openMediaItem(items.get(which)))
-                .setNegativeButton("Close", null)
-                .setNeutralButton("Refresh", (dialog, which) -> showClips())
-                .show();
     }
 
     private List<MediaItem> queryCinemaMedia() {
@@ -1675,7 +1687,7 @@ public final class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         tile.setOnClickListener(v -> openMediaItem(item));
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(58), dp(24));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(72), dp(36));
         params.setMargins(dp(1), dp(1), dp(2), dp(1));
         reel.addView(tile, params);
     }
@@ -1683,7 +1695,7 @@ public final class MainActivity extends Activity {
     private Bitmap loadMediaThumbnail(MediaItem item) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return getContentResolver().loadThumbnail(item.uri, new Size(dp(58), dp(24)), null);
+                return getContentResolver().loadThumbnail(item.uri, new Size(dp(72), dp(36)), null);
             }
             long id = ContentUris.parseId(item.uri);
             return item.video
