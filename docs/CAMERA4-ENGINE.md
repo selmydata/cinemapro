@@ -47,17 +47,17 @@ High-speed capture can still exceed the GPU or encoder's processing capacity. Ca
 
 ## Current limitations
 
-- The GPU shader currently passes frames through without stabilization, lens correction, color grading or motion warping.
+- The optional gyroscope stabilizer integrates timestamp-aligned rotational motion and applies a smoothed projective crop/warp in the GPU output shader. It is off by default and remains experimental pending physical calibration/testing.
 - The intermediate texture path is RGBA8/SDR. High-bit-depth/HDR output is not implemented.
-- Gyroscope synchronization and EIS crop/warp processing are not implemented.
+- Stabilization is rotational only; translation/parallax, rolling-shutter correction, and OIS coordination are not implemented.
 - Frame statistics are available from the GPU pipeline but are not yet displayed in a user-facing diagnostics panel.
 - Physical-device tests are still required for camera session combinations, 120/240 FPS availability, rendered/encoded frame rate, audio synchronization, latency, thermals and final recorded-footage crop.
 
 ## Next implementation stages
 
-1. Add synchronized gyroscope/orientation ingestion and motion-compensation transforms.
-2. Add selectable GPU processing stages (stabilization, crop/warp, color pipeline) with preview/encoder parity.
-3. Expose capture FPS, rendered FPS, estimated drops and encode latency in a diagnostics view.
+1. Calibrate sensor-to-camera axis mapping and stabilization strength against recorded footage on multiple physical devices.
+2. Add translation/parallax and rolling-shutter compensation where sensor metadata makes them feasible.
+3. Expose capture FPS, rendered FPS, estimated drops, stabilization availability and encode latency in a diagnostics view.
 4. Evaluate a dedicated `MediaCodec`/`MediaMuxer` implementation for explicit timestamp, bitrate, profile/level and track control.
 5. Validate actual encoded files on supported devices, including thermal soak and long-recording behavior.
 
