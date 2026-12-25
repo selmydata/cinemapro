@@ -34,12 +34,7 @@ android {
 
     buildTypes {
         debug {
-            // Main-branch CI uses the release key so debug builds can update
-            // installed release APKs. Pull-request builds keep the default
-            // Android debug key because repository secrets are not exposed.
-            if (hasReleaseKeystore) {
-                signingConfig signingConfigs.release
-            }
+            applicationIdSuffix '.nightly'
         }
 
         release {
