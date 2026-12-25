@@ -182,12 +182,30 @@ public final class Camera4Backend implements CameraBackend {
                 cy = activeArray.exactCenterY();
             }
 
-            float scaleX = selectedSize.getWidth() / (float) activeArray.width();
-            float scaleY = selectedSize.getHeight() / (float) activeArray.height();
+            // Camera stream outputs are center-cropped to the selected aspect ratio.
+            // Scale intrinsics against that effective sensor region rather than the full
+            // active array, otherwise 16:9 stabilization can drift on 4:3 sensors.
+            float cropLeft = activeArray.left;
+            float cropTop = activeArray.top;
+            float cropWidth = activeArray.width();
+            float cropHeight = activeArray.height();
+            float activeRatio = cropWidth / cropHeight;
+            float outputRatio = selectedSize.getWidth() / (float) selectedSize.getHeight();
+            if (activeRatio > outputRatio) {
+                float effectiveWidth = cropHeight * outputRatio;
+                cropLeft += (cropWidth - effectiveWidth) * 0.5f;
+                cropWidth = effectiveWidth;
+            } else if (activeRatio < outputRatio) {
+                float effectiveHeight = cropWidth / outputRatio;
+                cropTop += (cropHeight - effectiveHeight) * 0.5f;
+                cropHeight = effectiveHeight;
+            }
+            float scaleX = selectedSize.getWidth() / cropWidth;
+            float scaleY = selectedSize.getHeight() / cropHeight;
             float[] intrinsics = {
                     fx * scaleX, fy * scaleY,
-                    (cx - activeArray.left) * scaleX,
-                    (cy - activeArray.top) * scaleY
+                    (cx - cropLeft) * scaleX,
+                    (cy - cropTop) * scaleY
             };
             Integer orientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION);
             Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
