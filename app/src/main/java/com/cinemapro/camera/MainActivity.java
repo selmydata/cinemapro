@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
     private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
     private CameraEngine camera;
+    private boolean engineSwitchPending;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -1479,6 +1480,7 @@ public final class MainActivity extends Activity {
     }
 
     private void switchCameraEngine(String engineId) {
+        if (engineSwitchPending) return;
         String nextEngine = CameraEngineFactory.normalizeEngineId(engineId);
         String currentEngine = CameraEngineFactory.normalizeEngineId(
                 preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2));
@@ -1496,10 +1498,15 @@ public final class MainActivity extends Activity {
         pendingRecordingStart = false;
         status.setText("SWITCHING ENGINE");
         if (previousEngine != null) {
+            engineSwitchPending = true;
             previousEngine.close(() -> runOnUiThread(() -> {
-                if (previewSurfaceReady && camera == null) openIfReady();
+                engineSwitchPending = false;
+                if (!isFinishing() && !isDestroyed()
+                        && previewSurfaceReady && camera == null) {
+                    openIfReady();
+                }
             }));
-        } else if (previewSurfaceReady) {
+        } else if (previewSurfaceReady && !isFinishing() && !isDestroyed()) {
             openIfReady();
         }
     }
