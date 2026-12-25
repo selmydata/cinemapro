@@ -25,6 +25,10 @@ import java.nio.FloatBuffer;
  * owns those lifecycles and must close its camera session before closing this pipeline.
  */
 public final class Camera4GpuFramePipeline implements AutoCloseable {
+    public interface FrameTransformProvider {
+        float[] getOutputTextureMatrix(long cameraTimestampNs);
+    }
+
     public interface Listener {
         /** Attach this Surface to the Camera4 repeating request as a camera output target. */
         void onInputSurfaceReady(Surface cameraInputSurface);
@@ -74,7 +78,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             "uniform mat4 uTexMatrix;\n" +
             "varying vec2 vTexCoord;\n" +
             "void main() { gl_Position = aPosition; " +
-            "vTexCoord = (uTexMatrix * aTexCoord).xy; }";
+            "vec4 tex = uTexMatrix * aTexCoord; vTexCoord = tex.xy / max(abs(tex.w), 0.0001); }";
     private static final String EXTERNAL_FRAGMENT_SHADER =
             "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float;\n" +
@@ -95,6 +99,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     private Handler glHandler;
     private volatile boolean closeRequested;
     private volatile int expectedFrameRate;
+    private volatile FrameTransformProvider frameTransformProvider;
     private final FloatBuffer vertexBuffer = ByteBuffer.allocateDirect(FULLSCREEN_QUAD.length * 4)
             .order(ByteOrder.nativeOrder()).asFloatBuffer();
 
@@ -237,6 +242,11 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
                 notifyError("Could not attach Camera4 GPU output: " + e.getMessage());
             }
         });
+    }
+
+    /** Installs an optional timestamp-aligned output transform provider. */
+    public void setFrameTransformProvider(FrameTransformProvider provider) {
+        frameTransformProvider = provider;
     }
 
     /** Updates only the timestamp-based frame-drop estimator. */
@@ -409,12 +419,21 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
                     cameraTextureId, textureMatrix);
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
 
+            float[] outputTextureMatrix = IDENTITY_MATRIX;
+            FrameTransformProvider transformProvider = frameTransformProvider;
+            if (transformProvider != null) {
+                float[] supplied = transformProvider.getOutputTextureMatrix(timestampNs);
+                if (supplied != null && supplied.length == 16) outputTextureMatrix = supplied;
+            }
+
             boolean rendered = false;
             if (previewEglSurface != EGL14.EGL_NO_SURFACE) {
-                rendered |= renderToSurface(previewEglSurface, slot, false, timestampNs);
+                rendered |= renderToSurface(previewEglSurface, slot, false, timestampNs,
+                        outputTextureMatrix);
             }
             if (encoderEglSurface != EGL14.EGL_NO_SURFACE) {
-                rendered |= renderToSurface(encoderEglSurface, slot, true, timestampNs);
+                rendered |= renderToSurface(encoderEglSurface, slot, true, timestampNs,
+                        outputTextureMatrix);
             }
             makeCurrent(pbufferSurface);
 
@@ -431,7 +450,8 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     }
 
     private boolean renderToSurface(android.opengl.EGLSurface target, FrameSlot slot,
-                                     boolean encoder, long timestampNs) {
+                                     boolean encoder, long timestampNs,
+                                     float[] outputTextureMatrix) {
         if (!EGL14.eglMakeCurrent(eglDisplay, target, target, eglContext)) {
             notifyError(eglFailure("eglMakeCurrent(output)").getMessage());
             return false;
@@ -445,7 +465,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
         }
 
         GLES20.glViewport(0, 0, width[0], height[0]);
-        draw(outputProgram, GLES20.GL_TEXTURE_2D, slot.textureId, IDENTITY_MATRIX);
+        draw(outputProgram, GLES20.GL_TEXTURE_2D, slot.textureId, outputTextureMatrix);
         if (encoder && timestampNs > 0L
                 && !EGLExt.eglPresentationTimeANDROID(eglDisplay, target, timestampNs)) {
             notifyError(eglFailure("eglPresentationTimeANDROID").getMessage());
