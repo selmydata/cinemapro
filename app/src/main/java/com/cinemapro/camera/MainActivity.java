@@ -1150,19 +1150,22 @@ public final class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        pick("Cinema Pro", new String[]{"Project settings", "Cinema library",
-                "Frame lines", "Audio recording", "Aspect ratio"}, value -> {
-            if ("Project settings".equals(value)) showProject();
-            else if ("Cinema library".equals(value)) showClips();
-            else if ("Frame lines".equals(value)) {
-                View lines = findViewById(R.id.frame_lines);
-                lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            } else if ("Audio recording".equals(value)) {
-                showAudioSettings();
-            } else if ("Aspect ratio".equals(value)) {
-                chooseAspectRatio();
-            }
-        });
+        String[] menuOptions = new String[]{"Project settings", "Cinema library",
+                "Frame lines", "Audio recording", "Aspect ratio"};
+        new AlertDialog.Builder(this).setTitle("Cinema Pro")
+                .setItems(menuOptions, (dialog, which) -> {
+                    String value = menuOptions[which];
+                    if ("Project settings".equals(value)) showProject();
+                    else if ("Cinema library".equals(value)) showClips();
+                    else if ("Frame lines".equals(value)) {
+                        View lines = findViewById(R.id.frame_lines);
+                        lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                    } else if ("Audio recording".equals(value)) {
+                        showAudioSettings();
+                    } else if ("Aspect ratio".equals(value)) {
+                        chooseAspectRatio();
+                    }
+                }).show();
     }
 
     private void showAudioSettings() {
