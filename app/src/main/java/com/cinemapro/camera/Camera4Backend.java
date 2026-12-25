@@ -691,8 +691,16 @@ public final class Camera4Backend implements CameraBackend {
     @Override public boolean supportsManualExposure() { return !selectedHighSpeed && capabilities.supportsManualExposure(); }
     @Override public Range<Integer> isoRange() { return capabilities.isoRange(); }
     @Override public Range<Long> exposureRange() { return capabilities.exposureRange(); }
-    @Override public int[] supportedAwbModes() { return capabilities.supportedAwbModes(); }
-    @Override public int[] supportedEffectModes() { return capabilities.supportedEffectModes(); }
+    @Override public int[] supportedAwbModes() {
+        return selectedHighSpeed
+                ? new int[]{CaptureRequest.CONTROL_AWB_MODE_AUTO}
+                : capabilities.supportedAwbModes();
+    }
+    @Override public int[] supportedEffectModes() {
+        return selectedHighSpeed
+                ? new int[]{CaptureRequest.CONTROL_EFFECT_MODE_OFF}
+                : capabilities.supportedEffectModes();
+    }
     @Override public boolean supportsManualFocus() { return !selectedHighSpeed && capabilities.supportsManualFocus(); }
     @Override public float minimumFocusDistance() { return capabilities.minimumFocusDistance(); }
 
