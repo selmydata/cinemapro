@@ -1073,6 +1073,9 @@ public final class MainActivity extends Activity {
         switch (title) {
             case "Aspect ratio": id = R.id.aspect_control; break;
             case "ISO": id = R.id.iso_control; break;
+            case "RESOLUTION": id = R.id.resolution_control; break;
+            case "FRAME RATE": id = R.id.fps_control; break;
+            case "LENS DISCOVERY": id = R.id.lens_control; break;
             case "Shutter speed": id = R.id.shutter_control; break;
             case "Camera look": id = R.id.look_control; break;
             case "Focus distance": id = R.id.focus_control; break;
@@ -1158,8 +1161,10 @@ public final class MainActivity extends Activity {
                     : android.graphics.Color.TRANSPARENT);
             row.setOnClickListener(v -> {
                 if (activePanelResult != null) activePanelResult.accept(choice);
-                activePanelSelected = choice;
-                updatePanelRowSelection(rows, choice);
+                if (activeOptionPanel == null) return;
+                String appliedChoice = currentPanelChoice(title, choices, choice);
+                activePanelSelected = appliedChoice;
+                updatePanelRowSelection(rows, appliedChoice);
                 refresh();
             });
             rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
@@ -1187,6 +1192,23 @@ public final class MainActivity extends Activity {
         activeOptionPanel.addView(footer);
         workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
                 new LinearLayout.LayoutParams(-1, 0, 3.15f));
+    }
+
+    private String currentPanelChoice(String title, String[] choices, String fallback) {
+        String current;
+        if ("RESOLUTION".equals(title) && selectedSize != null) {
+            current = CameraController.formatResolutionLabel(selectedSize) + "  ·  "
+                    + CameraController.formatSize(selectedSize);
+        } else if ("FRAME RATE".equals(title)) {
+            current = parseFps() + " FPS";
+        } else if ("LENS DISCOVERY".equals(title)) {
+            current = lens;
+        } else if ("AUDIO RECORDING".equals(title)) {
+            current = audioEnabled ? "MICROPHONE ON" : "MICROPHONE OFF";
+        } else {
+            current = currentControlValue(title);
+        }
+        return indexOf(choices, current) >= 0 ? current : fallback;
     }
 
     private String panelChoiceDescription(String title, String choice) {
