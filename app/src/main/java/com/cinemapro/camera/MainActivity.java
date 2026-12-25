@@ -835,7 +835,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < ids.size(); i++) {
             String id = ids.get(i);
             choices[i] = camera.getLensLabel(id);
-            details[i] = compactLensDetails(camera.getLensDetails(id));
+            details[i] = camera.getLensDetails(id);
         }
         String originalId = camera.getCurrentCameraId();
         int originalIndex = ids.indexOf(originalId);
@@ -1197,11 +1197,6 @@ public final class MainActivity extends Activity {
         header.addView(heading, new LinearLayout.LayoutParams(0, dp(36), 1));
         activeOptionPanel.addView(header);
 
-        TextView liveLabel = panelText("LIVE PREVIEW  ·  SELECT TO APPLY", 8, "#858A90");
-        liveLabel.setLetterSpacing(0.04f);
-        liveLabel.setPadding(dp(8), 0, 0, dp(5));
-        activeOptionPanel.addView(liveLabel);
-
         ScrollView list = new ScrollView(this);
         list.setFillViewport(false);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -1230,14 +1225,29 @@ public final class MainActivity extends Activity {
             titleLine.addView(marker, new LinearLayout.LayoutParams(dp(18), -2));
             row.addView(titleLine);
 
-            TextView subline = panelText(detail, 8, "#858A90");
-            subline.setMaxLines(title.contains("LENS") ? 3 : 2);
-            subline.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.addView(subline);
+            if ("FRAME RATE".equals(title)) {
+                TextView subline = panelText(detail, 8, "#858A90");
+                subline.setMaxLines(1);
+                subline.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.addView(subline);
+            }
 
             row.setBackgroundColor(choice.equals(original)
                     ? android.graphics.Color.rgb(5, 6, 7)
                     : android.graphics.Color.TRANSPARENT);
+            if ("LENS DISCOVERY".equals(title)) {
+                final String cameraSpecification = detail;
+                row.setOnLongClickListener(v -> {
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle(choice + " · CAMERA2")
+                            .setMessage(cameraSpecification == null || cameraSpecification.trim().isEmpty()
+                                    ? "Detailed Camera2 characteristics are unavailable for this camera."
+                                    : cameraSpecification)
+                            .setPositiveButton("CLOSE", null)
+                            .show();
+                    return true;
+                });
+            }
             row.setOnClickListener(v -> {
                 if (activePanelResult != null) activePanelResult.accept(choice);
                 if (activeOptionPanel == null) return;
