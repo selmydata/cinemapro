@@ -1666,7 +1666,7 @@ public final class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         tile.setOnClickListener(v -> openMediaItem(item));
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(72), dp(36));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(72), dp(32));
         params.setMargins(dp(1), dp(1), dp(2), dp(1));
         reel.addView(tile, params);
     }
@@ -1674,7 +1674,7 @@ public final class MainActivity extends Activity {
     private Bitmap loadMediaThumbnail(MediaItem item) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return getContentResolver().loadThumbnail(item.uri, new Size(dp(72), dp(36)), null);
+                return getContentResolver().loadThumbnail(item.uri, new Size(dp(72), dp(32)), null);
             }
             long id = ContentUris.parseId(item.uri);
             return item.video

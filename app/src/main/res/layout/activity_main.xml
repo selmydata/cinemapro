@@ -375,7 +375,7 @@
             <LinearLayout
                 android:id="@+id/instrument_strip"
                 android:layout_width="match_parent"
-                android:layout_height="34dp"
+                android:layout_height="26dp"
                 android:background="#090909"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
@@ -448,7 +448,7 @@
             <HorizontalScrollView
                 android:id="@+id/metadata_strip"
                 android:layout_width="match_parent"
-                android:layout_height="22dp"
+                android:layout_height="26dp"
                 android:background="#080808"
                 android:fillViewport="false"
                 android:overScrollMode="never"
@@ -533,7 +533,7 @@
             android:layout_height="52dp"
             android:layout_gravity="end|bottom"
             android:layout_marginEnd="9dp"
-            android:layout_marginBottom="1dp"
+            android:layout_marginBottom="22dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="2dp"
