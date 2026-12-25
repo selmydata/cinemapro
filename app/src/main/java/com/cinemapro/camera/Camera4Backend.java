@@ -617,39 +617,63 @@ public final class Camera4Backend implements CameraBackend {
     public boolean switchCamera(String nextCameraId) {
         if (nextCameraId == null || nextCameraId.equals(cameraId)) return true;
         if (isRecording() || closing || device == null) return false;
+
+        String previousCameraId = cameraId;
+        Size previousSize = selectedSize;
+        int previousFps = selectedFps;
+        closeCaptureDevice();
+        if (gpuPipeline != null) {
+            gpuPipeline.close();
+            gpuPipeline = null;
+        }
+
         try {
-            closeCaptureDevice();
-            if (gpuPipeline != null) {
-                gpuPipeline.close();
-                gpuPipeline = null;
-            }
-            int previousFps = selectedFps;
-            capabilities.selectExternalCamera(nextCameraId);
-            cameraId = capabilities.getCurrentCameraId();
-            List<Size> sizes = getSupportedVideoSizes();
-            if (sizes.isEmpty()) throw new IllegalStateException("Selected camera has no GPU-compatible video sizes.");
-            selectedSize = capabilities.getSelectedVideoSize();
-            if (selectedSize == null || !sizes.contains(selectedSize)) selectedSize = sizes.get(0);
-            List<Integer> rates = getSupportedFrameRates(selectedSize);
-            selectedFps = rates.contains(previousFps) ? previousFps : getMaxFrameRate(selectedSize);
-            if (selectedFps <= 0) {
-                throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
-            }
-            selectedHighSpeedRange = findHighSpeedRange(selectedSize, selectedFps);
-            selectedHighSpeed = selectedHighSpeedRange != null;
-            boolean accepted = selectedHighSpeed
-                    ? setCapabilityHighSpeedMode(selectedSize, selectedFps)
-                    : capabilities.setExternalVideoMode(selectedSize, selectedFps);
-            if (!accepted) {
-                throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
-            }
-            configureGyroStabilizer();
-            startGpuPipeline();
+            selectCameraAndStart(nextCameraId, previousSize, previousFps);
             return true;
-        } catch (Exception e) {
-            notifyError("Camera4 could not switch cameras: " + e.getMessage());
+        } catch (Exception switchError) {
+            String reason = switchError.getMessage() == null
+                    ? "Selected camera is not compatible with Camera4." : switchError.getMessage();
+            try {
+                selectCameraAndStart(previousCameraId, previousSize, previousFps);
+                notifyError("Camera4 could not switch cameras: " + reason
+                        + " Previous camera restored.");
+            } catch (Exception rollbackError) {
+                notifyError("Camera4 could not switch cameras: " + reason
+                        + " Previous camera could not be restored: " + rollbackError.getMessage());
+            }
             return false;
         }
+    }
+
+    private void selectCameraAndStart(String requestedCameraId, Size preferredSize,
+                                      int preferredFps) throws Exception {
+        capabilities.selectExternalCamera(requestedCameraId);
+        cameraId = capabilities.getCurrentCameraId();
+        List<Size> sizes = getSupportedVideoSizes();
+        if (sizes.isEmpty()) {
+            throw new IllegalStateException("Selected camera has no GPU-compatible video sizes.");
+        }
+
+        selectedSize = preferredSize != null && sizes.contains(preferredSize)
+                ? preferredSize : capabilities.getSelectedVideoSize();
+        if (selectedSize == null || !sizes.contains(selectedSize)) selectedSize = sizes.get(0);
+        List<Integer> rates = getSupportedFrameRates(selectedSize);
+        selectedFps = rates.contains(preferredFps) ? preferredFps : getMaxFrameRate(selectedSize);
+        if (selectedFps <= 0) {
+            throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+        }
+
+        selectedHighSpeedRange = findHighSpeedRange(selectedSize, selectedFps);
+        selectedHighSpeed = selectedHighSpeedRange != null;
+        boolean accepted = selectedHighSpeed
+                ? setCapabilityHighSpeedMode(selectedSize, selectedFps)
+                : capabilities.setExternalVideoMode(selectedSize, selectedFps);
+        if (!accepted) {
+            throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+        }
+
+        configureGyroStabilizer();
+        startGpuPipeline();
     }
 
     @Override public List<Size> getSupportedVideoSizes() {
