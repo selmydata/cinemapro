@@ -232,6 +232,14 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
                 0.0, 0.0, 1.0
         };
         double[] normalized = multiply3(multiply3(pixelToUv, homography), uvToPixel);
+        // Intrinsics use top-left-origin camera pixels, while GL textures use bottom-left
+        // coordinates. Convert both the output ray and source sample through that basis.
+        double[] glToImage = {
+                1.0, 0.0, 0.0,
+                0.0, -1.0, 1.0,
+                0.0, 0.0, 1.0
+        };
+        normalized = multiply3(multiply3(glToImage, normalized), glToImage);
         double[] centeredZoom = {
                 CROP_ZOOM, 0.0, (1.0 - CROP_ZOOM) * 0.5,
                 0.0, CROP_ZOOM, (1.0 - CROP_ZOOM) * 0.5,
