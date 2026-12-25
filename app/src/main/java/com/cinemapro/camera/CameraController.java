@@ -11,6 +11,7 @@ import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
@@ -55,6 +56,7 @@ public final class CameraController {
         void onRecordingStopped(String savedLocation);
         void onImageCaptured(String savedLocation);
         void onImageCaptureError(String message);
+        void onStabilizationStatus(String actualMode, String cropRegion);
     }
 
     private final Context context;
@@ -93,6 +95,11 @@ public final class CameraController {
     private boolean manualFocus;
     private float focusDistance;
     private int colorEffectMode = CaptureRequest.CONTROL_EFFECT_MODE_OFF;
+    public static final int STABILIZATION_OFF = 0;
+    public static final int STABILIZATION_ELECTRONIC = 1;
+    public static final int STABILIZATION_OPTICAL = 2;
+    private int stabilizationMode = STABILIZATION_OFF;
+    private String stabilizationFallbackReason;
 
     private MediaRecorder recorder;
     private ParcelFileDescriptor outputDescriptor;
@@ -431,6 +438,7 @@ public final class CameraController {
             selectedSize = nextSize;
             selectedFps = nextFps;
             selectedFpsRange = nextRange;
+            validateStabilizationForCurrentCameraAndMode();
             if (!configurePreviewBufferSize(selectedSize)) {
                 throw new IllegalStateException(context.getString(R.string.camera_preview_1080p_unavailable));
             }
@@ -672,6 +680,7 @@ public final class CameraController {
         selectedSize = size;
         selectedFps = fps;
         selectedFpsRange = range;
+        validateStabilizationForCurrentCameraAndMode();
         if (sizeChanged) {
             boolean restartPreview = device != null && session != null && !isRecording();
             if (restartPreview) {
@@ -832,8 +841,81 @@ public final class CameraController {
         }
     }
 
+    private boolean supportsElectronicStabilization() {
+        int[] modes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+        if (modes == null) return false;
+        for (int mode : modes) if (mode == CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) return true;
+        return false;
+    }
+    private boolean supportsOpticalStabilization() {
+        int[] modes = characteristics == null ? null : characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+        if (modes == null) return false;
+        for (int mode : modes) if (mode == CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) return true;
+        return false;
+    }
+    private boolean isEisVideoModeEligible() {
+        return selectedSize != null && Math.max(selectedSize.getWidth(), selectedSize.getHeight()) <= 1920
+                && Math.min(selectedSize.getWidth(), selectedSize.getHeight()) <= 1080 && selectedFps <= 30;
+    }
+    public int getStabilizationMode() { return stabilizationMode; }
+    public String setStabilizationMode(int mode) {
+        if (isRecording()) return "Stop recording before changing stabilization.";
+        if (mode == STABILIZATION_ELECTRONIC) {
+            if (!isEisVideoModeEligible()) {
+                stabilizationMode = STABILIZATION_OFF;
+                stabilizationFallbackReason = "EIS requires 1080p or lower at 30 FPS or lower.";
+            } else if (!supportsElectronicStabilization()) {
+                stabilizationMode = STABILIZATION_OFF;
+                stabilizationFallbackReason = "This lens does not advertise electronic stabilization.";
+            } else { stabilizationMode = mode; stabilizationFallbackReason = null; }
+        } else if (mode == STABILIZATION_OPTICAL) {
+            if (!supportsOpticalStabilization()) {
+                stabilizationMode = STABILIZATION_OFF;
+                stabilizationFallbackReason = "This lens does not advertise optical stabilization.";
+            } else { stabilizationMode = mode; stabilizationFallbackReason = null; }
+        } else { stabilizationMode = STABILIZATION_OFF; stabilizationFallbackReason = null; }
+        applyCurrentRequest();
+        return stabilizationFallbackReason;
+    }
+    private void validateStabilizationForCurrentCameraAndMode() {
+        if (stabilizationMode == STABILIZATION_ELECTRONIC && (!isEisVideoModeEligible() || !supportsElectronicStabilization())) {
+            stabilizationMode = STABILIZATION_OFF;
+            stabilizationFallbackReason = !isEisVideoModeEligible()
+                    ? "EIS requires 1080p or lower at 30 FPS or lower."
+                    : "This lens does not advertise electronic stabilization.";
+            notifyStabilizationStatus("OFF — " + stabilizationFallbackReason, "CROP UNKNOWN");
+        } else if (stabilizationMode == STABILIZATION_OPTICAL && !supportsOpticalStabilization()) {
+            stabilizationMode = STABILIZATION_OFF;
+            stabilizationFallbackReason = "This lens does not advertise optical stabilization.";
+            notifyStabilizationStatus("OFF — " + stabilizationFallbackReason, "CROP UNKNOWN");
+        }
+    }
+    private void notifyStabilizationStatus(String actualMode, String cropRegion) {
+        if (listener != null) listener.onStabilizationStatus(actualMode, cropRegion);
+    }
+    private CameraCaptureSession.CaptureCallback stabilizationCaptureCallback() {
+        return new CameraCaptureSession.CaptureCallback() {
+            @Override public void onCaptureCompleted(CameraCaptureSession activeSession, CaptureRequest captureRequest,
+                    android.hardware.camera2.TotalCaptureResult result) {
+                Integer eis = result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE);
+                Integer ois = result.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE);
+                String actual = "UNKNOWN";
+                if (eis != null && eis == CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) actual = "ELECTRONIC";
+                else if (ois != null && ois == CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) actual = "OPTICAL";
+                else if (eis != null || ois != null) actual = "OFF";
+                Rect crop = result.get(CaptureResult.SCALER_CROP_REGION);
+                String cropText = crop == null ? "CROP UNKNOWN" : "CROP " + crop.width() + "×" + crop.height();
+                notifyStabilizationStatus(actual, cropText);
+            }
+        };
+    }
     private void applySettings(CaptureRequest.Builder builder) {
         builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
+        validateStabilizationForCurrentCameraAndMode();
+        builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, stabilizationMode == STABILIZATION_ELECTRONIC
+                ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
+        builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, stabilizationMode == STABILIZATION_OPTICAL
+                ? CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON : CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
         builder.set(CaptureRequest.CONTROL_AWB_MODE, whiteBalanceMode);
 
         int[] afModes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
@@ -883,7 +965,7 @@ public final class CameraController {
         if (recording || session == null || request == null) return;
         try {
             applySettings(request);
-            session.setRepeatingRequest(request.build(), null, null);
+            session.setRepeatingRequest(request.build(), stabilizationCaptureCallback(), imageHandler);
         } catch (Exception e) {
             notifyError(context.getString(R.string.camera_settings_rejected_format, e.getMessage()));
         }
@@ -1020,7 +1102,7 @@ public final class CameraController {
         if (session == null || request == null) return;
         try {
             applySettings(request);
-            session.setRepeatingRequest(request.build(), null, imageHandler);
+            session.setRepeatingRequest(request.build(), stabilizationCaptureCallback(), imageHandler);
         } catch (Exception e) {
             notifyError(context.getString(R.string.preview_restore_failed_format, e.getMessage()));
         }
@@ -1186,7 +1268,7 @@ public final class CameraController {
                         recordRequest.addTarget(recorderSurface);
                         request = recordRequest;
                         applySettings(recordRequest);
-                        session.setRepeatingRequest(recordRequest.build(), null, null);
+                        session.setRepeatingRequest(recordRequest.build(), stabilizationCaptureCallback(), imageHandler);
                         recorder.start();
                         recordingStarting = false;
                         recording = true;
