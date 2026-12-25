@@ -581,6 +581,7 @@ public final class Camera4Backend implements CameraBackend {
         selectedHighSpeed = nextHighSpeed;
         selectedHighSpeedRange = highSpeedRange;
         if (sizeChanged) configureGyroStabilizer();
+        if (gpuPipeline != null) gpuPipeline.setExpectedFrameRate(fps);
         if (restart && cameraHandler != null) startGpuPipeline();
         else if (!selectedHighSpeed) applyCurrentSettings();
         return true;
