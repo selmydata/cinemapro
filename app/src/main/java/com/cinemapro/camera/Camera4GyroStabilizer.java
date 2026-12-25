@@ -70,8 +70,12 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
 
     public synchronized void setEnabled(boolean enabled) {
         this.enabled = enabled;
+        history.clear();
+        integratedOrientation = identityQuaternion();
         referenceOrientation = null;
+        lastSensorTimestampNs = 0L;
         lastFrameTimestampNs = 0L;
+        hasPreviousRate = false;
     }
 
     public synchronized boolean isEnabled() {
