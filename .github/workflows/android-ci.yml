@@ -68,8 +68,16 @@ jobs:
           VERSION_CODE="$(date -u -d "$RUN_STARTED_AT" +%s)"
           gradle --no-daemon -PversionCode="$VERSION_CODE" assembleDebug
 
-      - name: Verify launcher icon metadata
+      - name: Verify launcher icon resources and APK metadata
         run: |
+          set -euo pipefail
+          ICON_XML=app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          ICON_PNG=app/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+          test -s "$ICON_XML"
+          grep -Fq '@drawable/ic_launcher_foreground' "$ICON_XML"
+          test -s "$ICON_PNG"
+          test ! -e app/src/main/res/drawable/ic_launcher_foreground.xml
+          cmp -s "$ICON_PNG" app/src/main/res/mipmap-nodpi/ic_launcher.png
           APK=app/build/outputs/apk/debug/app-debug.apk
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/apk-badging.txt"
