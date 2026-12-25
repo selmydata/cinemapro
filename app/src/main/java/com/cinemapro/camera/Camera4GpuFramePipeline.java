@@ -122,6 +122,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     private android.opengl.EGLSurface encoderEglSurface = EGL14.EGL_NO_SURFACE;
     private boolean previewSwapIntervalConfigured;
     private boolean encoderSwapIntervalConfigured;
+    private volatile boolean encoderOutputEnabled;
 
     private SurfaceTexture cameraTexture;
     private Surface cameraInputSurface;
@@ -223,6 +224,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
      */
     public void setOutputSurfaces(Surface previewSurface, Surface encoderSurface,
                                   Runnable onReady) {
+        encoderOutputEnabled = false;
         if (!isValid(previewSurface) && !isValid(encoderSurface)) {
             notifyError("At least one valid GPU output Surface is required.");
             return;
@@ -260,6 +262,17 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
                 notifyError("Could not attach Camera4 GPU output: " + e.getMessage());
             }
         });
+    }
+
+    /** Enables encoder-surface submissions after the encoder has started successfully. */
+    public void setEncoderOutputEnabled(boolean enabled) {
+        Handler handler;
+        synchronized (stateLock) {
+            if (closeRequested || glHandler == null) return;
+            handler = glHandler;
+        }
+        handler.post(() -> encoderOutputEnabled = enabled
+                && encoderEglSurface != EGL14.EGL_NO_SURFACE && !closeRequested);
     }
 
     /** Installs an optional timestamp-aligned output transform provider. */
@@ -450,7 +463,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
                 previewRendered = renderToSurface(previewEglSurface, slot, false, timestampNs,
                         outputTextureMatrix);
             }
-            if (encoderEglSurface != EGL14.EGL_NO_SURFACE) {
+            if (encoderOutputEnabled && encoderEglSurface != EGL14.EGL_NO_SURFACE) {
                 encoderRendered = renderToSurface(encoderEglSurface, slot, true, timestampNs,
                         outputTextureMatrix);
             }
