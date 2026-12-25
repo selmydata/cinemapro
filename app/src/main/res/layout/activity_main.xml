@@ -477,8 +477,8 @@
 
             <TextView
                 android:id="@+id/disp_button"
-                android:layout_width="25dp"
-                android:layout_height="24dp"
+                android:layout_width="17dp"
+                android:layout_height="20dp"
                 android:layout_marginEnd="1dp"
                 android:contentDescription="Show or hide display guides"
                 android:gravity="center"
@@ -488,9 +488,9 @@
 
             <TextView
                 android:id="@+id/grab_button"
-                android:layout_width="39dp"
-                android:layout_height="21dp"
-                android:layout_marginEnd="3dp"
+                android:layout_width="29dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="2dp"
                 android:background="@drawable/grab_button_bg"
                 android:contentDescription="Capture frame"
                 android:gravity="center"
@@ -500,8 +500,8 @@
 
             <TextView
                 android:id="@+id/record_button"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:background="@drawable/record_button_bg"
                 android:contentDescription="Start recording"
                 android:gravity="center"
