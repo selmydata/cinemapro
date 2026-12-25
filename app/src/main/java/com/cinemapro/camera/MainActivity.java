@@ -1435,12 +1435,13 @@ public final class MainActivity extends Activity {
 
     private void showMenu() {
         String[] choices = new String[]{
-                "CAMERA ENGINE", "GYRO STABILIZATION", "PROJECT SETTINGS",
-                "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
+                "CAMERA ENGINE", "GYRO STABILIZATION", "CAMERA4 DIAGNOSTICS",
+                "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
         };
         String[] details = new String[]{
                 "Select Camera2 stable or Camera4 experimental capture",
                 "Camera4 only · optional gyroscope-assisted GPU stabilization",
+                "Inspect GPU throughput, estimated frame gaps and stabilization state",
                 "Rename the active recording project",
                 "Browse captured video clips and frame grabs",
                 "Show or hide the viewfinder composition guides",
@@ -1450,6 +1451,7 @@ public final class MainActivity extends Activity {
             closeOptionPanel();
             if ("CAMERA ENGINE".equals(value)) showCameraEngineSettings();
             else if ("GYRO STABILIZATION".equals(value)) showGyroStabilizationSettings();
+            else if ("CAMERA4 DIAGNOSTICS".equals(value)) showCamera4Diagnostics();
             else if ("PROJECT SETTINGS".equals(value)) showProject();
             else if ("CINEMA LIBRARY".equals(value)) showClips();
             else if ("FRAME LINES".equals(value)) {
@@ -1501,6 +1503,20 @@ public final class MainActivity extends Activity {
     private String cameraReadyStatus() {
         return camera != null && camera.isExperimental()
                 ? "CAMERA4 READY" : "CAMERA READY";
+    }
+
+    private void showCamera4Diagnostics() {
+        if (camera == null || !camera.isExperimental()) {
+            Toast.makeText(this, "Camera4 diagnostics are available only in Camera4.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("CAMERA4 DIAGNOSTICS")
+                .setMessage(camera.getCamera4Diagnostics())
+                .setPositiveButton("REFRESH", (dialog, which) -> showCamera4Diagnostics())
+                .setNegativeButton("CLOSE", null)
+                .show();
     }
 
     private void showGyroStabilizationSettings() {
