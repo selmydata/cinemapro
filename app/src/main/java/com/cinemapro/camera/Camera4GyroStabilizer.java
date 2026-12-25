@@ -34,6 +34,8 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
     private boolean hasPreviousRate;
     private long lastSensorTimestampNs;
     private long lastFrameTimestampNs;
+    private long synchronizedFrameCount;
+    private long unsynchronizedFrameCount;
     private double previousRateX;
     private double previousRateY;
     private double previousRateZ;
@@ -75,6 +77,8 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
         referenceOrientation = null;
         lastSensorTimestampNs = 0L;
         lastFrameTimestampNs = 0L;
+        synchronizedFrameCount = 0L;
+        unsynchronizedFrameCount = 0L;
         hasPreviousRate = false;
     }
 
@@ -84,6 +88,14 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
 
     public synchronized boolean hasRecentSamples() {
         return !history.isEmpty() && lastSensorTimestampNs > 0L;
+    }
+
+    public synchronized long getSynchronizedFrameCount() {
+        return synchronizedFrameCount;
+    }
+
+    public synchronized long getUnsynchronizedFrameCount() {
+        return unsynchronizedFrameCount;
     }
 
     @Override
@@ -130,7 +142,10 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
      */
     public synchronized float[] getTextureMatrix(long frameTimestampNs) {
         if (!enabled) return IDENTITY.clone();
-        if (frameTimestampNs <= 0L || history.size() < 2) return cropOnlyMatrix();
+        if (frameTimestampNs <= 0L || history.size() < 2) {
+            unsynchronizedFrameCount++;
+            return cropOnlyMatrix();
+        }
 
         OrientationSample before = null;
         OrientationSample after = null;
@@ -143,10 +158,14 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
                 break;
             }
         }
-        if (before == null) return cropOnlyMatrix();
+        if (before == null) {
+            unsynchronizedFrameCount++;
+            return cropOnlyMatrix();
+        }
         long beforeDelta = frameTimestampNs - before.timestampNs;
         long afterDelta = after == null ? beforeDelta : after.timestampNs - frameTimestampNs;
         if (beforeDelta > MAX_SAMPLE_GAP_NS || afterDelta > MAX_SAMPLE_GAP_NS) {
+            unsynchronizedFrameCount++;
             return cropOnlyMatrix();
         }
 
@@ -171,6 +190,7 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
             referenceOrientation = slerp(referenceOrientation, current, smoothing);
         }
         lastFrameTimestampNs = frameTimestampNs;
+        synchronizedFrameCount++;
 
         // q maps device-local vectors into world orientation. qCurrent^-1 * qReference maps a
         // reference-view ray into the current camera view; that is the source coordinate needed
