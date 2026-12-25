@@ -21,6 +21,22 @@ android {
         versionName '0.1.0-alpha'
     }
 
+    flavorDimensions += 'cameraIdentity'
+
+    productFlavors {
+        standard {
+            dimension 'cameraIdentity'
+        }
+
+        // Temporary test identity matching BSG Camera2 Test All ID.
+        // Do not use this application ID for production releases.
+        camera2TestIdentity {
+            dimension 'cameraIdentity'
+            applicationId 'com.camera2.test.all.id'
+            versionNameSuffix '-aux-identity-probe'
+        }
+    }
+
     signingConfigs {
         release {
             if (hasReleaseKeystore) {
@@ -40,6 +56,16 @@ android {
         release {
             signingConfig signingConfigs.release
             minifyEnabled false
+        }
+
+        // Debug-signed build with no package suffix so the OEM sees the exact
+        // identity being tested. This variant is intentionally temporary.
+        auxProbe {
+            initWith debug
+            applicationIdSuffix = ''
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['debug']
+            versionNameSuffix '-aux-probe'
         }
     }
 }
