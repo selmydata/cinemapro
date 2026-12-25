@@ -11,7 +11,7 @@
 Professional Camera App for Android.
 
 
-Cinema Pro uses Android's standard Camera2 and media APIs.
+Cinema Pro uses Android's standard Camera2 and media APIs. Camera2 is the stable default engine; Camera4 is an experimental parallel engine under development. See [the Camera4 engine architecture](docs/CAMERA4-ENGINE.md) for its current scope and implementation status.
 
 - Android 8.0 (API 26) and above.
 - Camera2-compatible devices.
