@@ -141,7 +141,7 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
         }
         if (before == null) return cropOnlyMatrix();
         long beforeDelta = frameTimestampNs - before.timestampNs;
-        long afterDelta = after == null ? Long.MAX_VALUE : after.timestampNs - frameTimestampNs;
+        long afterDelta = after == null ? beforeDelta : after.timestampNs - frameTimestampNs;
         if (beforeDelta > MAX_SAMPLE_GAP_NS || afterDelta > MAX_SAMPLE_GAP_NS) {
             return cropOnlyMatrix();
         }
@@ -150,6 +150,11 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
         if (after != null && after.timestampNs > before.timestampNs) {
             double amount = (double) beforeDelta / (after.timestampNs - before.timestampNs);
             current = slerp(before.orientation, after.orientation, amount);
+        } else if (beforeDelta > 0L) {
+            // Camera frames commonly arrive a few milliseconds after the newest sensor event.
+            // Extrapolate only over this bounded interval using the most recent angular rate.
+            double dt = beforeDelta / 1_000_000_000.0;
+            current = integrate(current, previousRateX, previousRateY, previousRateZ, dt);
         }
 
         if (referenceOrientation == null || lastFrameTimestampNs <= 0L
