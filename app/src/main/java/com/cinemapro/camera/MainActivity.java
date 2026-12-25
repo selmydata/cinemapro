@@ -1121,10 +1121,6 @@ public final class MainActivity extends Activity {
         return view;
     }
 
-    private int dp(float value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
     private void cancelOptionPanel() {
         if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty())
             activePanelResult.accept(activePanelOriginal);
