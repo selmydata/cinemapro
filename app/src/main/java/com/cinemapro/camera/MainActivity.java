@@ -699,9 +699,6 @@ public final class MainActivity extends Activity {
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE)) labels.add("NEGATIVE");
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add("SOLARIZE");
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add("POSTERIZE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_EMBOSS)) labels.add("EMBOSS");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SKETCH)) labels.add("SKETCH");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEON)) labels.add("NEON");
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD)) labels.add("BLACKBOARD");
         if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD)) labels.add("WHITEBOARD");
         if (labels.isEmpty()) {
@@ -725,9 +722,6 @@ public final class MainActivity extends Activity {
             case "NEGATIVE": mode = CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE; break;
             case "SOLARIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE; break;
             case "POSTERIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE; break;
-            case "EMBOSS": mode = CaptureRequest.CONTROL_EFFECT_MODE_EMBOSS; break;
-            case "SKETCH": mode = CaptureRequest.CONTROL_EFFECT_MODE_SKETCH; break;
-            case "NEON": mode = CaptureRequest.CONTROL_EFFECT_MODE_NEON; break;
             case "BLACKBOARD": mode = CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD; break;
             case "WHITEBOARD": mode = CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD; break;
             default: mode = CaptureRequest.CONTROL_EFFECT_MODE_OFF; look = "STANDARD";
