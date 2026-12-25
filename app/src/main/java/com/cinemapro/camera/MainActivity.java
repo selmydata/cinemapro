@@ -126,6 +126,7 @@ public final class MainActivity extends Activity {
         setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
         setControl(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
         setControl(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
+        setControl(R.id.stabilization_control, "STABILIZATION", "OFF", this::chooseStabilization);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -183,6 +184,8 @@ public final class MainActivity extends Activity {
         update(R.id.wb_control, wb);
         update(R.id.shutter_control, shutter);
         update(R.id.focus_control, focus);
+        update(R.id.stabilization_control, stabilizationLabel());
+        updateStabilizationControlLock();
     }
 
     private void requestStartupPermissions() {
@@ -321,6 +324,7 @@ public final class MainActivity extends Activity {
                         }
                     }
                     status.setText("CAMERA READY");
+                    updateStabilizationControlLock();
                     if (!initializedCameraMode) {
                         configureInitialVideoMode();
                         initializedCameraMode = true;
@@ -367,6 +371,7 @@ public final class MainActivity extends Activity {
             @Override public void onRecordingStarted() {
                 runOnUiThread(() -> {
                     recording = true;
+                    updateStabilizationControlLock();
                     recordingStartedAtMs = SystemClock.elapsedRealtime();
                     status.setText("RECORDING");
                     ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
@@ -379,6 +384,7 @@ public final class MainActivity extends Activity {
             @Override public void onRecordingStopped(String savedLocation) {
                 runOnUiThread(() -> {
                     recording = false;
+                    updateStabilizationControlLock();
                     status.setText("CAMERA READY");
                     updateRecordButton();
                     uiHandler.removeCallbacks(timecodeTicker);
@@ -408,6 +414,12 @@ public final class MainActivity extends Activity {
                 });
             }
 
+            @Override public void onStabilizationStatus(String actualMode, String cropRegion) {
+                runOnUiThread(() -> {
+                    TextView actual = findViewById(R.id.stabilization_status);
+                    if (actual != null) actual.setText("STAB " + actualMode + " · " + cropRegion);
+                });
+            }
             @Override public void onImageCaptureError(String message) {
                 runOnUiThread(() -> {
                     status.setText(recording ? "RECORDING" : "CAMERA READY");
@@ -502,6 +514,37 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private String stabilizationLabel() {
+        if (camera == null) return "OFF";
+        switch (camera.getStabilizationMode()) {
+            case CameraController.STABILIZATION_ELECTRONIC: return "ELECTRONIC";
+            case CameraController.STABILIZATION_OPTICAL: return "OPTICAL";
+            default: return "OFF";
+        }
+    }
+    private void updateStabilizationControlLock() {
+        View control = findViewById(R.id.stabilization_control);
+        if (control == null) return;
+        boolean locked = camera != null && camera.isRecording();
+        control.setEnabled(!locked);
+        control.setAlpha(locked ? 0.45f : 1f);
+    }
+    private void chooseStabilization() {
+        if (!cameraReady()) return;
+        if (camera.isRecording()) {
+            Toast.makeText(this, "Stop recording before changing stabilization.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] choices = {"OFF", "ELECTRONIC", "OPTICAL"};
+        String[] details = {"No stabilization.", "Requires 1080p or lower at 30 FPS or lower.", "Optical stabilization only when advertised by the selected lens."};
+        showOptionPanel("STABILIZATION", choices, details, stabilizationLabel(), value -> {
+            int mode = "ELECTRONIC".equals(value) ? CameraController.STABILIZATION_ELECTRONIC
+                    : "OPTICAL".equals(value) ? CameraController.STABILIZATION_OPTICAL : CameraController.STABILIZATION_OFF;
+            String reason = camera.setStabilizationMode(mode);
+            update(R.id.stabilization_control, stabilizationLabel());
+            if (reason != null) Toast.makeText(this, reason + " Stabilization set to Off.", Toast.LENGTH_LONG).show();
+        });
+    }
     private void chooseFrameRate() {
         if (!cameraReady() || selectedSize == null) return;
         if (camera.isRecording()) {
