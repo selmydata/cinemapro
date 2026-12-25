@@ -499,7 +499,7 @@
                     android:gravity="center"
                     android:paddingStart="2dp"
                     android:paddingEnd="2dp"
-                    android:text="ALL\nFILES"
+                    android:text="ALL&#10;FILES"
                     android:textColor="#F4A51C"
                     android:textSize="8sp"
                     android:textStyle="bold" />

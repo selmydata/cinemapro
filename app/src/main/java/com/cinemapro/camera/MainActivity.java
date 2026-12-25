@@ -1527,7 +1527,9 @@ public final class MainActivity extends Activity {
 
         LinearLayout rows = gallery.findViewById(R.id.gallery_rows);
         TextView empty = gallery.findViewById(R.id.gallery_empty);
+        View galleryScroll = gallery.findViewById(R.id.gallery_scroll);
         rows.removeAllViews();
+        galleryScroll.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
 
         SimpleDateFormat dateFormat = new SimpleDateFormat("MMM d  ·  HH:mm", Locale.getDefault());
