@@ -131,17 +131,14 @@ public final class CameraController implements CameraBackend {
         cameraId = preferredCameraId != null && availableIds.contains(preferredCameraId)
                 ? preferredCameraId : findBackCamera();
         loadExternalCameraCharacteristics(cameraId);
-        selectedSize = getDefaultVideoSize();
+        List<Size> externalSizes = getExternalCaptureSizes();
+        selectedSize = externalSizes.isEmpty() ? null : externalSizes.get(0);
         if (selectedSize == null) {
-            throw new IllegalStateException(context.getString(R.string.no_camera_video_sizes));
-        }
-        if (!configurePreviewBufferSize(selectedSize)) {
             throw new IllegalStateException(
-                    context.getString(R.string.camera_preview_1080p_unavailable));
+                    "Camera has no SurfaceTexture output compatible with an AVC encoder.");
         }
-        selectedFps = getMaxFrameRate(selectedSize);
-        selectedFpsRange = findFrameRateRange(selectedSize, selectedFps);
-        if (selectedFps <= 0 || selectedFpsRange == null) {
+        selectedFps = getExternalMaxFrameRate(selectedSize);
+        if (!setExternalVideoMode(selectedSize, selectedFps)) {
             throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
         }
         imageThread = new HandlerThread("CinemaProCamera4StillCapture");
@@ -169,16 +166,15 @@ public final class CameraController implements CameraBackend {
         Size previousSize = selectedSize;
         int previousFps = selectedFps;
         loadExternalCameraCharacteristics(id);
-        Size nextSize = previousSize == null ? null : findVideoSize(formatSize(previousSize));
-        if (nextSize == null) nextSize = getDefaultVideoSize();
+        List<Size> sizes = getExternalCaptureSizes();
+        Size nextSize = previousSize != null && sizes.contains(previousSize)
+                ? previousSize : (sizes.isEmpty() ? null : sizes.get(0));
         if (nextSize == null || !configurePreviewBufferSize(nextSize)) {
             throw new IllegalStateException(context.getString(R.string.selected_camera_no_video_modes));
         }
-        selectedSize = nextSize;
-        List<Integer> rates = getSupportedFrameRates(nextSize);
-        selectedFps = rates.contains(previousFps) ? previousFps : getMaxFrameRate(nextSize);
-        selectedFpsRange = findFrameRateRange(nextSize, selectedFps);
-        if (selectedFps <= 0 || selectedFpsRange == null) {
+        List<Integer> rates = getExternalSupportedFrameRates(nextSize);
+        int nextFps = rates.contains(previousFps) ? previousFps : getExternalMaxFrameRate(nextSize);
+        if (!setExternalVideoMode(nextSize, nextFps)) {
             throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
         }
         recreateImageReader(nextSize);
@@ -188,10 +184,11 @@ public final class CameraController implements CameraBackend {
         if (streamMap == null) return Collections.emptyList();
         Size[] textureSizes = streamMap.getOutputSizes(SurfaceTexture.class);
         if (textureSizes == null || textureSizes.length == 0) return Collections.emptyList();
-        List<Size> mediaRecorderSizes = getSupportedVideoSizes();
         List<Size> result = new ArrayList<>();
         for (Size size : textureSizes) {
-            if (mediaRecorderSizes.contains(size)) result.add(size);
+            if (encoderSupportsSize(size) && !getExternalSupportedFrameRates(size).isEmpty()) {
+                result.add(size);
+            }
         }
         Collections.sort(result, new Comparator<Size>() {
             @Override public int compare(Size a, Size b) {
@@ -219,17 +216,13 @@ public final class CameraController implements CameraBackend {
 
         Size[] highSpeedSizes = streamMap.getHighSpeedVideoSizes();
         Size[] textureSizes = streamMap.getOutputSizes(SurfaceTexture.class);
-        Size[] recorderSizes = streamMap.getOutputSizes(MediaRecorder.class);
-        if (highSpeedSizes == null || highSpeedSizes.length == 0
-                || textureSizes == null || recorderSizes == null) {
+        if (highSpeedSizes == null || highSpeedSizes.length == 0 || textureSizes == null) {
             return Collections.emptyList();
         }
         List<Size> textureOutputs = Arrays.asList(textureSizes);
-        List<Size> recorderOutputs = Arrays.asList(recorderSizes);
         List<Size> result = new ArrayList<>();
         for (Size size : highSpeedSizes) {
-            if (textureOutputs.contains(size) && recorderOutputs.contains(size)
-                    && encoderSupportsSize(size)) {
+            if (textureOutputs.contains(size) && encoderSupportsSize(size)) {
                 result.add(size);
             }
         }
@@ -241,6 +234,86 @@ public final class CameraController implements CameraBackend {
             }
         });
         return result;
+    }
+
+    List<Integer> getExternalSupportedFrameRates(Size size) {
+        if (streamMap == null || characteristics == null || size == null) {
+            return Collections.emptyList();
+        }
+        Size[] textureSizes = streamMap.getOutputSizes(SurfaceTexture.class);
+        if (textureSizes == null || !Arrays.asList(textureSizes).contains(size)
+                || !encoderSupportsSize(size)) {
+            return Collections.emptyList();
+        }
+        Range<Integer>[] ranges = characteristics.get(
+                CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+        if (ranges == null || ranges.length == 0) return Collections.emptyList();
+
+        long minDurationNs = 0L;
+        try {
+            minDurationNs = streamMap.getOutputMinFrameDuration(SurfaceTexture.class, size);
+        } catch (IllegalArgumentException ignored) {
+            // Some HALs omit the duration for a SurfaceTexture output size.
+        }
+        int durationLimit = minDurationNs > 0L
+                ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : 30;
+
+        int[] commonRates = new int[]{15, 24, 25, 30, 48, 50, 60};
+        TreeSet<Integer> result = new TreeSet<>();
+        for (Range<Integer> range : ranges) {
+            for (int rate : commonRates) {
+                if (range.contains(rate) && rate <= durationLimit
+                        && encoderSupportsRate(size, rate)) {
+                    result.add(rate);
+                }
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    int getExternalMaxFrameRate(Size size) {
+        List<Integer> rates = getExternalSupportedFrameRates(size);
+        return rates.isEmpty() ? 0 : rates.get(rates.size() - 1);
+    }
+
+    private Range<Integer> findExternalFrameRateRange(Size size, int fps) {
+        if (characteristics == null || streamMap == null || fps <= 0) return null;
+        Range<Integer>[] ranges = characteristics.get(
+                CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+        if (ranges == null) return null;
+        long minDurationNs = 0L;
+        try {
+            minDurationNs = streamMap.getOutputMinFrameDuration(SurfaceTexture.class, size);
+        } catch (IllegalArgumentException ignored) { }
+        int durationLimit = minDurationNs > 0L
+                ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : 30;
+        if (fps > durationLimit || !encoderSupportsRate(size, fps)) return null;
+
+        Range<Integer> best = null;
+        int bestSpan = Integer.MAX_VALUE;
+        for (Range<Integer> range : ranges) {
+            if (range.contains(fps)) {
+                int span = range.getUpper() - range.getLower();
+                if (best == null || span < bestSpan) {
+                    best = range;
+                    bestSpan = span;
+                }
+            }
+        }
+        return best;
+    }
+
+    boolean setExternalVideoMode(Size size, int fps) {
+        if (size == null || !getExternalSupportedFrameRates(size).contains(fps)) return false;
+        Range<Integer> range = findExternalFrameRateRange(size, fps);
+        if (range == null || !configurePreviewBufferSize(size)) return false;
+
+        boolean sizeChanged = selectedSize == null || !selectedSize.equals(size);
+        selectedSize = size;
+        selectedFps = fps;
+        selectedFpsRange = range;
+        if (sizeChanged) recreateImageReader(size);
+        return true;
     }
 
     List<Range<Integer>> getExternalHighSpeedFrameRates(Size size) {
