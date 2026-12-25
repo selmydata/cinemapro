@@ -174,7 +174,14 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
         double[] relative = multiply(inverse(current), referenceOrientation);
         double[] mount = cameraMountQuaternion();
         double[] cameraRelative = multiply(multiply(inverse(mount), relative), mount);
-        cameraRelative = clampRotation(cameraRelative, MAX_CORRECTION_RADIANS);
+        // Limit the correction so the fixed overscan crop retains valid source pixels even
+        // on lenses with a long focal length. A wider focal ratio needs a smaller safe angle.
+        double cropMargin = (1.0 - 1.0 / CROP_ZOOM) * 0.5;
+        double safeHorizontal = Math.atan(cropMargin * frameWidth / focalX);
+        double safeVertical = Math.atan(cropMargin * frameHeight / focalY);
+        double safeAngle = Math.min(MAX_CORRECTION_RADIANS,
+                Math.min(safeHorizontal, safeVertical));
+        cameraRelative = clampRotation(cameraRelative, safeAngle);
 
         double[] rotation = quaternionToMatrix(cameraRelative);
         double[] k = {
