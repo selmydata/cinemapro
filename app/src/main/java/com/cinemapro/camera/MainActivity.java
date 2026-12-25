@@ -1302,6 +1302,8 @@ public final class MainActivity extends Activity {
         } else if ("CAMERA ENGINE".equals(title)) {
             current = CameraEngineFactory.getDisplayName(
                     preferences.getString(PREF_CAMERA_ENGINE, CameraEngineFactory.CAMERA2));
+        } else if ("GYRO STABILIZATION".equals(title)) {
+            current = camera != null && camera.isGyroStabilizationEnabled() ? "ON" : "OFF";
         } else {
             current = currentControlValue(title);
         }
@@ -1433,10 +1435,12 @@ public final class MainActivity extends Activity {
 
     private void showMenu() {
         String[] choices = new String[]{
-                "CAMERA ENGINE", "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
+                "CAMERA ENGINE", "GYRO STABILIZATION", "PROJECT SETTINGS",
+                "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
         };
         String[] details = new String[]{
                 "Select Camera2 stable or Camera4 experimental capture",
+                "Camera4 only · optional gyroscope-assisted GPU stabilization",
                 "Rename the active recording project",
                 "Browse captured video clips and frame grabs",
                 "Show or hide the viewfinder composition guides",
@@ -1445,6 +1449,7 @@ public final class MainActivity extends Activity {
         showOptionPanel("PROJECT MENU", choices, details, "", value -> {
             closeOptionPanel();
             if ("CAMERA ENGINE".equals(value)) showCameraEngineSettings();
+            else if ("GYRO STABILIZATION".equals(value)) showGyroStabilizationSettings();
             else if ("PROJECT SETTINGS".equals(value)) showProject();
             else if ("CINEMA LIBRARY".equals(value)) showClips();
             else if ("FRAME LINES".equals(value)) {
@@ -1496,6 +1501,34 @@ public final class MainActivity extends Activity {
     private String cameraReadyStatus() {
         return camera != null && camera.isExperimental()
                 ? "CAMERA4 READY" : "CAMERA READY";
+    }
+
+    private void showGyroStabilizationSettings() {
+        if (camera == null || !camera.isExperimental()) {
+            Toast.makeText(this, "Gyro stabilization is available only in Camera4.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        boolean available = camera.isGyroStabilizationAvailable();
+        String[] choices = new String[]{"ON", "OFF"};
+        String[] details = new String[]{
+                available ? "Gyroscope-assisted rotational correction in the GPU preview and recording path"
+                        : "Unavailable · this camera needs a gyroscope and usable lens calibration",
+                "Disable GPU motion correction"
+        };
+        String original = camera.isGyroStabilizationEnabled() ? "ON" : "OFF";
+        showOptionPanel("GYRO STABILIZATION", choices, details, original, value -> {
+            boolean enabled = "ON".equals(value);
+            if (enabled && !camera.isGyroStabilizationAvailable()) {
+                Toast.makeText(this, "Gyro stabilization is unavailable on this camera.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            camera.setGyroStabilizationEnabled(enabled);
+            Toast.makeText(this, enabled
+                    ? "Camera4 gyro stabilization enabled."
+                    : "Camera4 gyro stabilization disabled.", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void showAudioSettings() {
