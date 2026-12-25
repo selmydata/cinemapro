@@ -80,9 +80,11 @@ public final class Camera4Backend implements CameraBackend {
     private boolean selectedHighSpeed;
     private boolean closing;
     private boolean awaitingDeviceClose;
+    private boolean openingCamera;
     private boolean pendingCameraOpen;
     private boolean recording;
     private boolean recordingStarting;
+    private Runnable pendingCloseCallback;
     private volatile Camera4GpuFramePipeline.FrameStatistics latestGpuStatistics;
 
     private MediaRecorder recorder;
@@ -398,8 +400,10 @@ public final class Camera4Backend implements CameraBackend {
             return;
         }
         try {
+            openingCamera = true;
             cameraManager.openCamera(cameraId, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice camera) {
+                    openingCamera = false;
                     if (closing || !cameraId.equals(camera.getId())) {
                         camera.close();
                         return;
@@ -409,12 +413,14 @@ public final class Camera4Backend implements CameraBackend {
                 }
 
                 @Override public void onDisconnected(CameraDevice camera) {
+                    openingCamera = false;
                     camera.close();
                     if (device == camera) device = null;
                     if (!closing) failCameraOpen(context.getString(R.string.camera_disconnected));
                 }
 
                 @Override public void onError(CameraDevice camera, int error) {
+                    openingCamera = false;
                     camera.close();
                     if (device == camera) device = null;
                     if (!closing) {
@@ -423,6 +429,7 @@ public final class Camera4Backend implements CameraBackend {
                 }
 
                 @Override public void onClosed(CameraDevice camera) {
+                    openingCamera = false;
                     if (awaitingDeviceClose) {
                         awaitingDeviceClose = false;
                         if (pendingCameraOpen && !closing) {
@@ -430,11 +437,35 @@ public final class Camera4Backend implements CameraBackend {
                             openSelectedCamera();
                         }
                     }
+                    if (pendingCloseCallback != null) {
+                        completePendingCloseCallback();
+                    }
                 }
             }, cameraHandler);
         } catch (Exception e) {
+            openingCamera = false;
             failCameraOpen(context.getString(R.string.camera_unavailable_format, e.getMessage()));
+            if (closing && pendingCloseCallback != null) completePendingCloseCallback();
         }
+    }
+
+    private void completePendingCloseCallback() {
+        Runnable callback = pendingCloseCallback;
+        pendingCloseCallback = null;
+        if (cameraThread != null) {
+            cameraThread.quitSafely();
+            cameraThread = null;
+            cameraHandler = null;
+        }
+        if (callback != null) callback.run();
+    }
+
+    @Override
+    public void close(Runnable onClosed) {
+        boolean waitForDevice = device != null || openingCamera || awaitingDeviceClose;
+        pendingCloseCallback = onClosed;
+        close();
+        if (!waitForDevice) completePendingCloseCallback();
     }
 
     private void createPreviewSession() {
@@ -570,6 +601,8 @@ public final class Camera4Backend implements CameraBackend {
     @Override
     public void close() {
         if (closing) return;
+        boolean waitForDeviceClose = pendingCloseCallback != null
+                && (device != null || openingCamera || awaitingDeviceClose);
         closing = true;
 
         if (session != null) {
@@ -597,7 +630,7 @@ public final class Camera4Backend implements CameraBackend {
         }
         stopGyroStabilizer();
         capabilities.closeExternalCaptureResources();
-        if (cameraThread != null) {
+        if (cameraThread != null && !waitForDeviceClose) {
             cameraThread.quitSafely();
             cameraThread = null;
             cameraHandler = null;
