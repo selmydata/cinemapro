@@ -591,7 +591,10 @@ public final class Camera4Backend implements CameraBackend {
     @Override public List<Size> getSupportedVideoSizes() {
         List<Size> sizes = new ArrayList<>(capabilities.getExternalCaptureSizes());
         for (Size size : capabilities.getExternalHighSpeedCaptureSizes()) {
-            if (!sizes.contains(size)) sizes.add(size);
+            if (!capabilities.getExternalHighSpeedFrameRates(size).isEmpty()
+                    && !sizes.contains(size)) {
+                sizes.add(size);
+            }
         }
         Collections.sort(sizes, new Comparator<Size>() {
             @Override public int compare(Size a, Size b) {
