@@ -119,6 +119,7 @@ public final class MainActivity extends Activity {
 
         setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
         setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
+        findViewById(R.id.project_fps_control).setOnClickListener(v -> chooseFrameRate());
         setControl(R.id.look_control, "LOOK", look, this::chooseLook);
         setControl(R.id.aspect_control, "FRAME LINES", aspectRatio, this::chooseAspectRatio);
         setControl(R.id.lens_control, "LENS", lens, this::chooseLens);
