@@ -73,4 +73,13 @@ public abstract class CameraEngine implements CameraBackend {
     @Override public final void captureStill() { backend.captureStill(); }
     @Override public final void startRecording(boolean withAudio) { backend.startRecording(withAudio); }
     @Override public final void stopRecording() { backend.stopRecording(); }
+    @Override public final boolean isGyroStabilizationAvailable() {
+        return backend.isGyroStabilizationAvailable();
+    }
+    @Override public final boolean isGyroStabilizationEnabled() {
+        return backend.isGyroStabilizationEnabled();
+    }
+    @Override public final void setGyroStabilizationEnabled(boolean enabled) {
+        backend.setGyroStabilizationEnabled(enabled);
+    }
 }
