@@ -485,15 +485,18 @@ public final class MainActivity extends Activity {
             details[i] = rates.isEmpty() ? "No compatible frame rate advertised"
                     : "Supported recording rates: " + rates + " FPS";
         }
-        String original = CameraController.formatResolutionLabel(selectedSize) + "  ·  "
-                + CameraController.formatSize(selectedSize);
+        final Size originalSize = selectedSize;
+        final int originalFps = parseFps();
+        String original = CameraController.formatResolutionLabel(originalSize) + "  ·  "
+                + CameraController.formatSize(originalSize);
         showOptionPanel("RESOLUTION", choices, details, original, value -> {
             int index = indexOf(choices, value);
             if (index < 0) return;
             Size nextSize = sizes.get(index);
             List<Integer> rates = camera.getSupportedFrameRates(nextSize);
-            int nextFps = rates.contains(parseFps())
-                    ? parseFps() : camera.getMaxFrameRate(nextSize);
+            int preferredFps = value.equals(original) ? originalFps : parseFps();
+            int nextFps = rates.contains(preferredFps)
+                    ? preferredFps : camera.getMaxFrameRate(nextSize);
             if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
                 Toast.makeText(this, "That resolution has no usable frame-rate mode.",
                         Toast.LENGTH_LONG).show();
@@ -1095,29 +1098,10 @@ public final class MainActivity extends Activity {
         activePanelResult = result;
         settings.setVisibility(View.GONE);
 
-        activeOptionPanel = new LinearLayout(this);
+        activeOptionPanel = new SidebarPanel();
         activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
         activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
         activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
-        activeOptionPanel.setOnTouchListener(new View.OnTouchListener() {
-            float downX, downY;
-            @Override public boolean onTouch(View view, android.view.MotionEvent event) {
-                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
-                    downX = event.getX();
-                    downY = event.getY();
-                    return false;
-                }
-                if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                    float dx = event.getX() - downX;
-                    float dy = event.getY() - downY;
-                    if (dx > dp(48) && Math.abs(dx) > Math.abs(dy)) {
-                        cancelOptionPanel();
-                        return true;
-                    }
-                }
-                return false;
-            }
-        });
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -1165,7 +1149,7 @@ public final class MainActivity extends Activity {
             row.addView(titleLine);
 
             TextView subline = panelText(detail, 8, "#858A90");
-            subline.setMaxLines(2);
+            subline.setMaxLines(title.contains("LENS") ? 3 : 2);
             subline.setEllipsize(android.text.TextUtils.TruncateAt.END);
             row.addView(subline);
 
@@ -1229,6 +1213,43 @@ public final class MainActivity extends Activity {
             label.setTextColor(android.graphics.Color.parseColor(active ? "#E8B64C" : "#D5D6D8"));
             marker.setText(active ? "●" : "○");
             marker.setTextColor(android.graphics.Color.parseColor(active ? "#E8B64C" : "#656A70"));
+        }
+    }
+
+    private final class SidebarPanel extends LinearLayout {
+        private float downX;
+        private float downY;
+        private boolean trackingSwipe;
+
+        SidebarPanel() {
+            super(MainActivity.this);
+        }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+                trackingSwipe = false;
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (dx > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    trackingSwipe = true;
+                    return true;
+                }
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (trackingSwipe && dx > dp(48) && Math.abs(dx) > Math.abs(dy)) {
+                    cancelOptionPanel();
+                    trackingSwipe = false;
+                    return true;
+                }
+                trackingSwipe = false;
+            } else if (event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                trackingSwipe = false;
+            }
+            return super.dispatchTouchEvent(event);
         }
     }
 
