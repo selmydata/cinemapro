@@ -411,13 +411,15 @@ public final class Camera4Backend implements CameraBackend {
                 @Override public void onDisconnected(CameraDevice camera) {
                     camera.close();
                     if (device == camera) device = null;
-                    if (!closing) notifyError(context.getString(R.string.camera_disconnected));
+                    if (!closing) failCameraOpen(context.getString(R.string.camera_disconnected));
                 }
 
                 @Override public void onError(CameraDevice camera, int error) {
                     camera.close();
                     if (device == camera) device = null;
-                    if (!closing) notifyError(context.getString(R.string.camera2_error_format, error));
+                    if (!closing) {
+                        failCameraOpen(context.getString(R.string.camera2_error_format, error));
+                    }
                 }
 
                 @Override public void onClosed(CameraDevice camera) {
@@ -431,7 +433,7 @@ public final class Camera4Backend implements CameraBackend {
                 }
             }, cameraHandler);
         } catch (Exception e) {
-            notifyError(context.getString(R.string.camera_unavailable_format, e.getMessage()));
+            failCameraOpen(context.getString(R.string.camera_unavailable_format, e.getMessage()));
         }
     }
 
@@ -488,7 +490,7 @@ public final class Camera4Backend implements CameraBackend {
                         session = null;
                         highSpeedSession = null;
                         repeatingRequest = null;
-                        notifyError("Camera4 could not start its GPU preview: " + e.getMessage());
+                        failCameraOpen("Camera4 could not start its GPU preview: " + e.getMessage());
                     }
                 }
 
@@ -498,7 +500,7 @@ public final class Camera4Backend implements CameraBackend {
                         session = null;
                         highSpeedSession = null;
                         repeatingRequest = null;
-                        notifyError(selectedHighSpeed
+                        failCameraOpen(selectedHighSpeed
                                 ? "Camera4 constrained high-speed session configuration failed."
                                 : "Camera4 camera session configuration failed.");
                     }
@@ -511,8 +513,19 @@ public final class Camera4Backend implements CameraBackend {
                 sessionDevice.createCaptureSession(outputs, callback, cameraHandler);
             }
         } catch (Exception e) {
-            notifyError("Camera4 preview setup failed: " + e.getMessage());
+            failCameraOpen("Camera4 preview setup failed: " + e.getMessage());
         }
+    }
+
+    private void failCameraOpen(String message) {
+        if (closing) return;
+        notifyError(message);
+        closeCaptureDevice();
+        if (gpuPipeline != null) {
+            gpuPipeline.close();
+            gpuPipeline = null;
+        }
+        stopGyroStabilizer();
     }
 
     private void notifyReady() {
