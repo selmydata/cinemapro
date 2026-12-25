@@ -239,17 +239,17 @@ public final class Camera4Backend implements CameraBackend {
         String gyro = isGyroStabilizationEnabled() ? "ON"
                 : (isGyroStabilizationAvailable() ? "OFF" : "UNAVAILABLE");
         if (stats == null) {
-            return "CAMERA4 GPU DIAGNOSTICS\\n"
-                    + "Mode: " + mode + "\\n"
-                    + "Requested rate: " + selectedFps + " FPS\\n"
-                    + "GPU pipeline: waiting for camera frames\\n"
+            return "CAMERA4 GPU DIAGNOSTICS\n"
+                    + "Mode: " + mode + "\n"
+                    + "Requested rate: " + selectedFps + " FPS\n"
+                    + "GPU pipeline: waiting for camera frames\n"
                     + "Gyro stabilization: " + gyro;
         }
         return String.format(Locale.US,
-                "CAMERA4 GPU DIAGNOSTICS\\nMode: %s\\nRequested rate: %d FPS"
-                        + "\\nGPU output rate: %.1f FPS\\nFrames received: %d"
-                        + "\\nFrames output: %d\\nEstimated source frame gaps: %d"
-                        + "\\nGPU texture buffers: %d\\nGyro stabilization: %s",
+                "CAMERA4 GPU DIAGNOSTICS\nMode: %s\nRequested rate: %d FPS"
+                        + "\nGPU output rate: %.1f FPS\nFrames received: %d"
+                        + "\nFrames output: %d\nEstimated source frame gaps: %d"
+                        + "\nGPU texture buffers: %d\nGyro stabilization: %s",
                 mode, selectedFps, stats.renderedFramesPerSecond,
                 stats.receivedFrames, stats.renderedFrames, stats.estimatedSkippedFrames,
                 stats.textureBufferCount, gyro);
