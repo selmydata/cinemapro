@@ -1001,9 +1001,149 @@ public final class MainActivity extends Activity {
         button.setContentDescription(recording ? "Stop recording" : "Start recording");
     }
 
+    private LinearLayout activeOptionPanel;
+    private String activePanelOriginal;
+    private java.util.function.Consumer<String> activePanelResult;
+
     private void pick(String title, String[] choices, java.util.function.Consumer<String> result) {
-        new AlertDialog.Builder(this).setTitle(title)
-                .setItems(choices, (dialog, which) -> result.accept(choices[which])).show();
+        showOptionPanel(title, choices, currentControlValue(title), result);
+    }
+
+    private String currentControlValue(String title) {
+        int id;
+        switch (title) {
+            case "Aspect ratio": id = R.id.aspect_control; break;
+            case "ISO": id = R.id.iso_control; break;
+            case "Shutter speed": id = R.id.shutter_control; break;
+            case "Camera look": id = R.id.look_control; break;
+            case "Focus distance": id = R.id.focus_control; break;
+            case "White balance": id = R.id.wb_control; break;
+            default: return "";
+        }
+        return ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).getText().toString();
+    }
+
+    private void showOptionPanel(String title, String[] choices, String original,
+            java.util.function.Consumer<String> result) {
+        LinearLayout workspace = findViewById(R.id.right_workspace);
+        LinearLayout settings = findViewById(R.id.settings_panel);
+        LinearLayout actions = findViewById(R.id.capture_actions);
+        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+        activePanelOriginal = original;
+        activePanelResult = result;
+        settings.setVisibility(View.GONE);
+
+        activeOptionPanel = new LinearLayout(this);
+        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
+        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
+        activeOptionPanel.setPadding(dp(8), dp(4), dp(8), dp(6));
+        activeOptionPanel.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            @Override public boolean onTouch(View view, android.view.MotionEvent event) {
+                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    downX = event.getX(); downY = event.getY(); return true;
+                }
+                if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    float dx = event.getX() - downX, dy = event.getY() - downY;
+                    if (dx > dp(48) && Math.abs(dx) > Math.abs(dy)) cancelOptionPanel();
+                    return true;
+                }
+                return true;
+            }
+        });
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView back = panelText("‹", 26, "#E8B64C");
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> cancelOptionPanel());
+        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(38)));
+        TextView heading = panelText(title.toUpperCase(Locale.US), 12, "#E8E8E8");
+        header.addView(heading, new LinearLayout.LayoutParams(0, dp(38), 1));
+        activeOptionPanel.addView(header);
+
+        ScrollView list = new ScrollView(this);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        for (String choice : choices) {
+            TextView item = panelText(choice, 13, choice.equals(original) ? "#E8B64C" : "#D5D6D8");
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(10), 0, dp(6), 0);
+            item.setMinHeight(dp(38));
+            item.setBackgroundColor(choice.equals(original) ? android.graphics.Color.rgb(5, 6, 7) : android.graphics.Color.TRANSPARENT);
+            item.setOnClickListener(v -> {
+                activePanelResult.accept(choice);
+                for (int i = 0; i < rows.getChildCount(); i++) {
+                    View child = rows.getChildAt(i);
+                    if (!(child instanceof TextView)) continue;
+                    TextView row = (TextView) child;
+                    boolean selected = row.getText().toString().equals(choice);
+                    row.setTextColor(android.graphics.Color.parseColor(selected ? "#E8B64C" : "#D5D6D8"));
+                    row.setBackgroundColor(selected ? android.graphics.Color.rgb(5, 6, 7) : android.graphics.Color.TRANSPARENT);
+                }
+            });
+            rows.addView(item, new LinearLayout.LayoutParams(-1, dp(38)));
+            View divider = new View(this);
+            divider.setBackgroundColor(android.graphics.Color.rgb(42, 44, 47));
+            rows.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        }
+        list.addView(rows);
+        activeOptionPanel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        TextView cancel = panelButton("CANCEL");
+        cancel.setOnClickListener(v -> cancelOptionPanel());
+        TextView set = panelButton("SET");
+        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
+        set.setOnClickListener(v -> closeOptionPanel());
+        footer.addView(cancel, new LinearLayout.LayoutParams(0, dp(42), 1));
+        footer.addView(set, new LinearLayout.LayoutParams(0, dp(42), 1));
+        activeOptionPanel.addView(footer);
+        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
+                new LinearLayout.LayoutParams(-1, 0, 3.15f));
+    }
+
+    private TextView panelText(String text, int size, String color) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(android.graphics.Color.parseColor(color));
+        return view;
+    }
+
+    private TextView panelButton(String text) {
+        TextView view = panelText(text, 11, "#BFC1C4");
+        view.setGravity(Gravity.CENTER);
+        view.setBackgroundColor(android.graphics.Color.rgb(5, 6, 7));
+        return view;
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void cancelOptionPanel() {
+        if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty())
+            activePanelResult.accept(activePanelOriginal);
+        closeOptionPanel();
+    }
+
+    private void closeOptionPanel() {
+        LinearLayout workspace = findViewById(R.id.right_workspace);
+        LinearLayout settings = findViewById(R.id.settings_panel);
+        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+        activeOptionPanel = null;
+        activePanelResult = null;
+        activePanelOriginal = null;
+        settings.setVisibility(View.VISIBLE);
+        refresh();
+    }
+
+    @Override public void onBackPressed() {
+        if (activeOptionPanel != null) cancelOptionPanel();
+        else super.onBackPressed();
     }
 
     private void unsupported(String feature) {
