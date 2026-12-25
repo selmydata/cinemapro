@@ -48,14 +48,4 @@
         android:maxLines="1"
         android:ellipsize="end" />
 
-    <TextView
-        android:id="@+id/control_hint"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="SETTING"
-        android:textColor="#777C82"
-        android:textSize="7sp"
-        android:letterSpacing="0.03"
-        android:maxLines="1"
-        android:ellipsize="end" />
 </LinearLayout>
