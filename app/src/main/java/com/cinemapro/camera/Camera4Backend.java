@@ -854,7 +854,8 @@ public final class Camera4Backend implements CameraBackend {
             }
             recorder.setVideoSize(selectedSize.getWidth(), selectedSize.getHeight());
             recorder.setVideoFrameRate(selectedFps);
-            recorder.setVideoEncodingBitRate(recommendedVideoBitRate(selectedSize, selectedFps));
+            recorder.setVideoEncodingBitRate(
+                    capabilities.getExternalRecommendedVideoBitRate(selectedSize, selectedFps));
             recorder.setOrientationHint(capabilities.getExternalOutputOrientation());
             recorder.setOnErrorListener((mediaRecorder, what, extra) ->
                     failRecording("Camera4 encoder error " + what + " (detail " + extra + ")."));
