@@ -58,7 +58,7 @@ High-speed capture can still exceed the GPU or encoder's processing capacity. Ca
 
 1. Calibrate sensor-to-camera axis mapping and stabilization strength against recorded footage on multiple physical devices.
 2. Add translation/parallax and rolling-shutter compensation where sensor metadata makes them feasible.
-3. Expose capture FPS, rendered FPS, estimated drops, stabilization availability and encode latency in a diagnostics view.
+3. Add encoder-side frame/PTS accounting so diagnostics can distinguish submitted GPU frames from frames actually encoded.
 4. Evaluate a dedicated `MediaCodec`/`MediaMuxer` implementation for explicit timestamp, bitrate, profile/level and track control.
 5. Validate actual encoded files on supported devices, including thermal soak and long-recording behavior.
 
