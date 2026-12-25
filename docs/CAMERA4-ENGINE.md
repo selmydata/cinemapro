@@ -47,10 +47,10 @@ High-speed capture can still exceed the GPU or encoder's processing capacity. Ca
 
 ## Current limitations
 
-- The optional gyroscope stabilizer integrates timestamp-aligned rotational motion and applies a smoothed projective crop/warp in the GPU output shader. It is off by default and remains experimental pending physical calibration/testing.
+- The optional gyroscope stabilizer integrates timestamp-aligned rotational motion, smooths a reference orientation, and applies a calibrated projective crop/warp in the GPU output shader. Intrinsics are scaled against the selected center-cropped output aspect ratio. It is off by default and remains experimental pending physical calibration/testing.
+- A Camera4 diagnostics panel reports selected/requested FPS, GPU output FPS, received/output frame counts, timestamp-derived source-frame gaps, texture-ring depth, and gyro EIS state. GPU output FPS is not a substitute for inspecting the encoded MP4.
 - The intermediate texture path is RGBA8/SDR. High-bit-depth/HDR output is not implemented.
 - Stabilization is rotational only; translation/parallax, rolling-shutter correction, and OIS coordination are not implemented.
-- Frame statistics are available from the GPU pipeline but are not yet displayed in a user-facing diagnostics panel.
 - Physical-device tests are still required for camera session combinations, 120/240 FPS availability, rendered/encoded frame rate, audio synchronization, latency, thermals and final recorded-footage crop.
 
 ## Next implementation stages
