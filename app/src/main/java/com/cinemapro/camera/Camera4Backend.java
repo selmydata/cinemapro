@@ -282,15 +282,10 @@ public final class Camera4Backend implements CameraBackend {
             releaseRecorder();
             publishOutput(false);
             clearOutputReferences();
-        }
-
-        if (gpuPipeline != null) {
-            if (recording || recordingStarting) {
-                gpuPipeline.setOutputSurfaces(previewSurface, null, gpuPipeline::close);
-            } else {
+            if (gpuPipeline != null) {
                 gpuPipeline.close();
+                gpuPipeline = null;
             }
-            gpuPipeline = null;
         }
         capabilities.closeExternalCaptureResources();
         if (cameraThread != null) {
@@ -539,24 +534,28 @@ public final class Camera4Backend implements CameraBackend {
 
         final boolean outputSaved = saved;
         final String location = saved ? outputLocation() : null;
-        if (gpuPipeline != null && keepPreview && !closing) {
-            gpuPipeline.setOutputSurfaces(previewSurface, null, () -> {
-                releaseRecorder();
-                publishOutput(outputSaved);
-                clearOutputReferences();
-                if (failureMessage(failure) != null) notifyError(failure);
-                if (notifyListener && listener != null) listener.onRecordingStopped(location);
-            });
-        } else {
+        final String finalFailure = failure;
+        final Camera4GpuFramePipeline pipeline = gpuPipeline;
+        Runnable finish = () -> {
             releaseRecorder();
-            publishOutput(saved);
+            publishOutput(outputSaved);
             clearOutputReferences();
-            if (failure != null) notifyError(failure);
+            if (finalFailure != null && listener != null) listener.onError(finalFailure);
             if (notifyListener && listener != null) listener.onRecordingStopped(location);
+            if (!keepPreview && pipeline != null) {
+                pipeline.close();
+                if (gpuPipeline == pipeline) gpuPipeline = null;
+            }
+        };
+
+        if (pipeline != null) {
+            // Detach the MediaRecorder Surface from EGL before releasing the recorder.
+            pipeline.setOutputSurfaces(isValid(previewSurface) ? previewSurface : null,
+                    null, finish);
+        } else {
+            finish.run();
         }
     }
-
-    private static String failureMessage(String value) { return value; }
 
     private void createOutputTarget() throws IOException {
         String fileName = "CinemaPro_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
