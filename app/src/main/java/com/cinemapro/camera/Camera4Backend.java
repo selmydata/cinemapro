@@ -520,8 +520,13 @@ public final class Camera4Backend implements CameraBackend {
     private void failCameraOpen(String message) {
         if (closing) return;
         notifyError(message);
+        boolean hadRecording = recording || recordingStarting;
+        if (hadRecording) {
+            // Detach the encoder input and finalize any recoverable partial clip.
+            finalizeRecording(true, false);
+        }
         closeCaptureDevice();
-        if (gpuPipeline != null) {
+        if (!hadRecording && gpuPipeline != null) {
             gpuPipeline.close();
             gpuPipeline = null;
         }
