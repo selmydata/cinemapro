@@ -380,10 +380,24 @@ public final class Camera4Backend implements CameraBackend {
         if (isRecording() || closing || size == null
                 || !getSupportedVideoSizes().contains(size)
                 || !getSupportedFrameRates(size).contains(fps)) return false;
-        if (!capabilities.setVideoMode(size, fps)) return false;
+
+        boolean restart = device != null && session != null
+                && (selectedSize == null || !selectedSize.equals(size));
+        if (restart) {
+            closeCaptureDevice();
+            if (gpuPipeline != null) {
+                gpuPipeline.close();
+                gpuPipeline = null;
+            }
+        }
+        if (!capabilities.setVideoMode(size, fps)) {
+            if (restart && cameraHandler != null) startGpuPipeline();
+            return false;
+        }
         selectedSize = size;
         selectedFps = fps;
-        if (device != null && session != null) restartCaptureForCurrentMode();
+        if (restart && cameraHandler != null) startGpuPipeline();
+        else applyCurrentSettings();
         return true;
     }
 
@@ -535,30 +549,29 @@ public final class Camera4Backend implements CameraBackend {
     }
 
     private void finalizeRecording(boolean notifyListener, boolean keepPreview) {
-        boolean wasRecording = recording;
+        final boolean wasRecording = recording;
         recording = false;
         recordingStarting = false;
-        boolean saved = false;
-        String failure = null;
-        try {
-            if (recorder != null && wasRecording) {
-                recorder.stop();
-                saved = true;
-            }
-        } catch (Exception e) {
-            saved = hasOutputData();
-            failure = "Camera4 recording finalization failed: " + e.getMessage();
-        }
-
-        final boolean outputSaved = saved;
-        final String location = saved ? outputLocation() : null;
-        final String finalFailure = failure;
         final Camera4GpuFramePipeline pipeline = gpuPipeline;
-        Runnable finish = () -> {
+
+        Runnable finishAfterDetach = () -> {
+            boolean saved = false;
+            String failure = null;
+            try {
+                if (recorder != null && wasRecording) {
+                    recorder.stop();
+                    saved = true;
+                }
+            } catch (Exception e) {
+                saved = hasOutputData();
+                failure = "Camera4 recording finalization failed: " + e.getMessage();
+            }
+
+            String location = saved ? outputLocation() : null;
             releaseRecorder();
-            publishOutput(outputSaved);
+            publishOutput(saved);
             clearOutputReferences();
-            if (finalFailure != null && listener != null) listener.onError(finalFailure);
+            if (failure != null && listener != null) listener.onError(failure);
             if (notifyListener && listener != null) listener.onRecordingStopped(location);
             if (!keepPreview && pipeline != null) {
                 pipeline.close();
@@ -567,11 +580,11 @@ public final class Camera4Backend implements CameraBackend {
         };
 
         if (pipeline != null) {
-            // Detach the MediaRecorder Surface from EGL before releasing the recorder.
+            // Stop feeding the MediaRecorder input Surface before asking its muxer to finalize.
             pipeline.setOutputSurfaces(isValid(previewSurface) ? previewSurface : null,
-                    null, finish);
+                    null, finishAfterDetach);
         } else {
-            finish.run();
+            finishAfterDetach.run();
         }
     }
 
