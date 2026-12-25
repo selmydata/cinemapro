@@ -125,7 +125,8 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
      * not close enough to trustworthy gyro samples.
      */
     public synchronized float[] getTextureMatrix(long frameTimestampNs) {
-        if (!enabled || frameTimestampNs <= 0L || history.size() < 2) return IDENTITY.clone();
+        if (!enabled) return IDENTITY.clone();
+        if (frameTimestampNs <= 0L || history.size() < 2) return cropOnlyMatrix();
 
         OrientationSample before = null;
         OrientationSample after = null;
@@ -138,11 +139,11 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
                 break;
             }
         }
-        if (before == null) return IDENTITY.clone();
+        if (before == null) return cropOnlyMatrix();
         long beforeDelta = frameTimestampNs - before.timestampNs;
         long afterDelta = after == null ? Long.MAX_VALUE : after.timestampNs - frameTimestampNs;
         if (beforeDelta > MAX_SAMPLE_GAP_NS || afterDelta > MAX_SAMPLE_GAP_NS) {
-            return IDENTITY.clone();
+            return cropOnlyMatrix();
         }
 
         double[] current = before.orientation.clone();
@@ -207,6 +208,16 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
                 (float) normalized[1], (float) normalized[4], 0f, (float) normalized[7],
                 0f, 0f, 1f, 0f,
                 (float) normalized[2], (float) normalized[5], 0f, (float) normalized[8]
+        };
+    }
+
+    private static float[] cropOnlyMatrix() {
+        float offset = (1f - CROP_ZOOM) * 0.5f;
+        return new float[]{
+                CROP_ZOOM, 0f, 0f, 0f,
+                0f, CROP_ZOOM, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                offset, offset, 0f, 1f
         };
     }
 
