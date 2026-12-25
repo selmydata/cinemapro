@@ -123,6 +123,12 @@ public final class Camera4Backend implements CameraBackend {
             cameraHandler = new Handler(cameraThread.getLooper());
             startGpuPipeline();
         } catch (Exception e) {
+            capabilities.closeExternalCaptureResources();
+            if (cameraThread != null) {
+                cameraThread.quitSafely();
+                cameraThread = null;
+                cameraHandler = null;
+            }
             notifyError(context.getString(R.string.camera_unavailable_format, e.getMessage()));
         }
     }
