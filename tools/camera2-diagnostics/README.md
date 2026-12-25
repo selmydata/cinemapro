@@ -24,7 +24,7 @@ Some phones may not expose some sensors or features to third-party applications.
 - Camera2 hardware level and advertised capabilities.
 - Logical-camera physical IDs and synchronization type.
 - JPEG, YUV, preview-surface, and MediaRecorder output sizes where advertised.
-- AE target FPS ranges.
+- AE target FPS ranges, per-size minimum video frame durations, and constrained high-speed FPS combinations.
 - Whether each framework-visible camera ID can be opened independently.
 - Whether a physical output routed through a logical parent can be configured and deliver an image.
 

@@ -36,7 +36,7 @@ The expected sequence is:
 6. Submit a repeating request targeting the output surface.
 7. Confirm that an image is delivered.
 
-A successful call to `getPhysicalCameraIds()` is discovery evidence, not proof that a particular output size, format, or physical route will work. A successful independent open of another camera ID is a separate test and must be reported separately.
+A successful call to `getPhysicalCameraIds()` is discovery evidence, not proof that a particular output size, format, or physical route will work. A successful independent open of another camera ID is a separate test and must be reported separately. The diagnostics utility also records `getOutputMinFrameDuration()` per MediaRecorder size and the sizes/ranges exposed by `getHighSpeedVideoSizes()` and `getHighSpeedVideoFpsRangesFor(size)`. These are advertised limits, not proof of sustained recording performance.
 
 ## Interpretation rules
 

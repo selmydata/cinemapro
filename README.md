@@ -22,7 +22,7 @@ Cinema Pro is a professional camera app for Android. The application uses Androi
 
 The standalone utility is located at [`tools/camera2-diagnostics/`](tools/camera2-diagnostics/README.md). It has its own Gradle settings, application ID, source set, and GitHub Actions workflow.
 
-It reports the camera IDs visible through `CameraManager.getCameraIdList()`, camera characteristics, output sizes, advertised frame-rate ranges, logical-camera membership, and independent open-test results. On Android 9.0 (API 28) and above, it can attempt physical-camera output routing through `OutputConfiguration.setPhysicalCameraId()` and report whether a frame is received.
+It reports the camera IDs visible through `CameraManager.getCameraIdList()`, camera characteristics, output sizes, advertised frame-rate ranges, per-size frame-duration limits, constrained high-speed combinations, logical-camera membership, and independent open-test results. On Android 9.0 (API 28) and above, it can attempt physical-camera output routing through `OutputConfiguration.setPhysicalCameraId()` and report whether a frame is received.
 
 **The utility does not modify Cinema Pro's Camera2 implementation or replace the planned Camera4 engine.** It is a separate diagnostic tool intended to produce evidence for the shared camera-discovery design.
 
