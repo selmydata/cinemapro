@@ -1,0 +1,61 @@
+name: Auxiliary Camera Identity Probe
+
+on:
+  push:
+    branches:
+      - feature/auxiliary-camera-access
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build package-identity probe APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android 35 SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build identity probe
+        env:
+          RUN_STARTED_AT: ${{ github.run_started_at }}
+        run: |
+          VERSION_CODE="$(date -u -d "$RUN_STARTED_AT" +%s)"
+          gradle --no-daemon -PversionCode="$VERSION_CODE" assembleCamera2TestIdentityAuxProbe
+
+      - name: Verify probe application ID
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/camera2TestIdentity/auxProbe/app-camera2TestIdentity-auxProbe.apk"
+          test -s "$APK"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/probe-badging.txt"
+          grep -Fq "package: name='com.camera2.test.all.id'" "$RUNNER_TEMP/probe-badging.txt"
+
+      - name: Upload identity probe APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinemapro-auxiliary-camera-identity-probe
+          path: app/build/outputs/apk/camera2TestIdentity/auxProbe/*.apk
+          if-no-files-found: error
