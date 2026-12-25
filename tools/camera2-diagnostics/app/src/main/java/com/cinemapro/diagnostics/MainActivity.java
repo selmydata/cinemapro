@@ -208,7 +208,10 @@ public final class MainActivity extends Activity {
             out.append("JPEG outputs: ").append(formatSizes(map.getOutputSizes(ImageFormat.JPEG))).append("\n");
             out.append("YUV outputs: ").append(formatSizes(map.getOutputSizes(ImageFormat.YUV_420_888))).append("\n");
             out.append("Preview outputs: ").append(formatSizes(map.getOutputSizes(SurfaceTexture.class))).append("\n");
-            out.append("Video outputs: ").append(formatSizes(map.getOutputSizes(android.media.MediaRecorder.class))).append("\n");
+            Size[] videoSizes = map.getOutputSizes(android.media.MediaRecorder.class);
+            out.append("Video outputs: ").append(formatSizes(videoSizes)).append("\n");
+            out.append("Video minimum frame duration: ").append(videoFrameDurations(map, videoSizes)).append("\n");
+            out.append("Constrained high-speed FPS by size: ").append(highSpeedRanges(map)).append("\n");
         }
 
         Range<Integer>[] fpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -312,6 +315,54 @@ public final class MainActivity extends Activity {
         }
         if (sizes.size() > limit) out.append(", … (").append(sizes.size()).append(" total)");
         return out.toString();
+    }
+
+    private String videoFrameDurations(
+            android.hardware.camera2.params.StreamConfigurationMap map, Size[] sizes) {
+        if (sizes == null || sizes.length == 0) return "not advertised";
+        List<Size> ordered = new ArrayList<>(Arrays.asList(sizes));
+        Collections.sort(ordered, Comparator.comparingLong(s -> (long) s.getWidth() * s.getHeight()));
+        StringBuilder out = new StringBuilder();
+        int limit = Math.min(12, ordered.size());
+        for (int i = 0; i < limit; i++) {
+            Size size = ordered.get(i);
+            long durationNs;
+            try {
+                durationNs = map.getOutputMinFrameDuration(android.media.MediaRecorder.class, size);
+            } catch (IllegalArgumentException e) {
+                durationNs = 0L;
+            }
+            if (out.length() > 0) out.append("; ");
+            out.append(size.getWidth()).append('×').append(size.getHeight()).append(": ");
+            if (durationNs > 0L) {
+                double ceiling = 1_000_000_000.0 / durationNs;
+                out.append(durationNs).append(" ns, theoretical ceiling ")
+                        .append(String.format(java.util.Locale.US, "%.1f fps", ceiling));
+            } else {
+                out.append("duration unknown");
+            }
+        }
+        if (ordered.size() > limit) out.append("; …");
+        return out.toString();
+    }
+
+    private String highSpeedRanges(android.hardware.camera2.params.StreamConfigurationMap map) {
+        Size[] sizes = map.getHighSpeedVideoSizes();
+        if (sizes == null || sizes.length == 0) return "not advertised";
+        StringBuilder out = new StringBuilder();
+        for (Size size : sizes) {
+            Range<Integer>[] ranges;
+            try {
+                ranges = map.getHighSpeedVideoFpsRangesFor(size);
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            if (ranges == null || ranges.length == 0) continue;
+            if (out.length() > 0) out.append("; ");
+            out.append(size.getWidth()).append('×').append(size.getHeight())
+                    .append(": ").append(rangeArray(ranges));
+        }
+        return out.length() == 0 ? "sizes advertised but no ranges returned" : out.toString();
     }
 
     private String rangeArray(Range<Integer>[] ranges) {
