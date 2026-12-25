@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.graphics.Rect;
+import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
@@ -112,6 +113,180 @@ public final class CameraController implements CameraBackend {
             this.selectedFps = selectedFps;
             this.selectedFpsRange = selectedFpsRange;
             this.maxFrameDurationNs = maxFrameDurationNs;
+        }
+    }
+
+    /**
+     * Initializes capability and setting state for a separate Camera4-owned camera session.
+     * This does not open a CameraDevice or create a CameraCaptureSession.
+     */
+    void initializeForExternalCapture(SurfaceHolder holder, String preferredCameraId,
+                                      CameraBackend.Listener callback) throws Exception {
+        closeExternalCaptureResources();
+        previewHolder = holder;
+        previewSurface = holder == null ? null : holder.getSurface();
+        listener = callback;
+        closing = false;
+        List<String> availableIds = getAvailableLensIds();
+        cameraId = preferredCameraId != null && availableIds.contains(preferredCameraId)
+                ? preferredCameraId : findBackCamera();
+        loadExternalCameraCharacteristics(cameraId);
+        selectedSize = getDefaultVideoSize();
+        if (selectedSize == null) {
+            throw new IllegalStateException(context.getString(R.string.no_camera_video_sizes));
+        }
+        if (!configurePreviewBufferSize(selectedSize)) {
+            throw new IllegalStateException(
+                    context.getString(R.string.camera_preview_1080p_unavailable));
+        }
+        selectedFps = getMaxFrameRate(selectedSize);
+        selectedFpsRange = findFrameRateRange(selectedSize, selectedFps);
+        if (selectedFps <= 0 || selectedFpsRange == null) {
+            throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+        }
+        imageThread = new HandlerThread("CinemaProCamera4StillCapture");
+        imageThread.start();
+        imageHandler = new Handler(imageThread.getLooper());
+        createImageReader(selectedSize);
+    }
+
+    private void loadExternalCameraCharacteristics(String id) throws CameraAccessException {
+        cameraId = id;
+        characteristics = manager.getCameraCharacteristics(id);
+        streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        if (streamMap == null) {
+            throw new IllegalStateException(context.getString(R.string.selected_camera_no_video));
+        }
+        Long duration = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
+        maxFrameDurationNs = duration == null ? 0L : duration;
+        avcEncoderCapabilities = discoverAvcEncoderCapabilities();
+    }
+
+    void selectExternalCamera(String id) throws Exception {
+        if (id == null || !getAvailableLensIds().contains(id)) {
+            throw new IllegalArgumentException(context.getString(R.string.selected_camera_no_video));
+        }
+        Size previousSize = selectedSize;
+        int previousFps = selectedFps;
+        loadExternalCameraCharacteristics(id);
+        Size nextSize = previousSize == null ? null : findVideoSize(formatSize(previousSize));
+        if (nextSize == null) nextSize = getDefaultVideoSize();
+        if (nextSize == null || !configurePreviewBufferSize(nextSize)) {
+            throw new IllegalStateException(context.getString(R.string.selected_camera_no_video_modes));
+        }
+        selectedSize = nextSize;
+        List<Integer> rates = getSupportedFrameRates(nextSize);
+        selectedFps = rates.contains(previousFps) ? previousFps : getMaxFrameRate(nextSize);
+        selectedFpsRange = findFrameRateRange(nextSize, selectedFps);
+        if (selectedFps <= 0 || selectedFpsRange == null) {
+            throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+        }
+        recreateImageReader(nextSize);
+    }
+
+    List<Size> getExternalCaptureSizes() {
+        if (streamMap == null) return Collections.emptyList();
+        Size[] textureSizes = streamMap.getOutputSizes(SurfaceTexture.class);
+        if (textureSizes == null || textureSizes.length == 0) return Collections.emptyList();
+        List<Size> mediaRecorderSizes = getSupportedVideoSizes();
+        List<Size> result = new ArrayList<>();
+        for (Size size : textureSizes) {
+            if (mediaRecorderSizes.contains(size)) result.add(size);
+        }
+        Collections.sort(result, new Comparator<Size>() {
+            @Override public int compare(Size a, Size b) {
+                long areaA = (long) a.getWidth() * a.getHeight();
+                long areaB = (long) b.getWidth() * b.getHeight();
+                return Long.compare(areaB, areaA);
+            }
+        });
+        return result;
+    }
+
+    Surface getExternalStillCaptureSurface() {
+        return imageReader == null ? null : imageReader.getSurface();
+    }
+
+    void applySettingsToExternalRequest(CaptureRequest.Builder builder) {
+        applySettings(builder);
+    }
+
+    void captureStillForExternalSession(CameraDevice externalDevice,
+                                        CameraCaptureSession externalSession,
+                                        CaptureRequest.Builder repeatingRequest,
+                                        boolean videoSnapshot) {
+        if (externalDevice == null || externalSession == null || imageReader == null
+                || imageCaptureInFlight) {
+            notifyImageError(context.getString(R.string.frame_grab_busy));
+            return;
+        }
+        try {
+            createImageOutputTarget();
+            CaptureRequest.Builder still = externalDevice.createCaptureRequest(videoSnapshot
+                    ? CameraDevice.TEMPLATE_VIDEO_SNAPSHOT : CameraDevice.TEMPLATE_STILL_CAPTURE);
+            still.addTarget(imageReader.getSurface());
+            applySettings(still);
+            still.set(CaptureRequest.JPEG_ORIENTATION, getOutputOrientation());
+            if (videoSnapshot) {
+                still.set(CaptureRequest.CONTROL_CAPTURE_INTENT,
+                        CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_SNAPSHOT);
+            } else if (!manualFocus && characteristics != null) {
+                int[] afModes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+                if (afModes != null) {
+                    for (int mode : afModes) {
+                        if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) {
+                            still.set(CaptureRequest.CONTROL_AF_MODE, mode);
+                            break;
+                        }
+                    }
+                }
+            }
+            imageCaptureInFlight = true;
+            externalSession.capture(still.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureCompleted(CameraCaptureSession activeSession,
+                        CaptureRequest request, android.hardware.camera2.TotalCaptureResult result) {
+                    if (!videoSnapshot && repeatingRequest != null) {
+                        try {
+                            applySettings(repeatingRequest);
+                            activeSession.setRepeatingRequest(repeatingRequest.build(), null, imageHandler);
+                        } catch (Exception e) {
+                            notifyError(context.getString(R.string.preview_restore_failed_format,
+                                    e.getMessage()));
+                        }
+                    }
+                }
+                @Override public void onCaptureFailed(CameraCaptureSession activeSession,
+                        CaptureRequest request, CameraCaptureSession.CaptureCallback callback) {
+                    failImageCapture(context.getString(R.string.frame_grab_failed));
+                    if (!videoSnapshot && repeatingRequest != null) {
+                        try {
+                            applySettings(repeatingRequest);
+                            activeSession.setRepeatingRequest(repeatingRequest.build(), null, imageHandler);
+                        } catch (Exception ignored) { }
+                    }
+                }
+            }, imageHandler);
+        } catch (Exception e) {
+            failImageCapture(context.getString(R.string.frame_grab_failed_format, e.getMessage()));
+        }
+    }
+
+    int getExternalOutputOrientation() {
+        return getOutputOrientation();
+    }
+
+    void closeExternalCaptureResources() {
+        if (imageReader != null) {
+            imageReader.close();
+            imageReader = null;
+        }
+        if (imageThread != null) {
+            imageThread.quitSafely();
+            imageThread = null;
+            imageHandler = null;
+        }
+        if (imageCaptureInFlight) {
+            failImageCapture(context.getString(R.string.frame_grab_cancelled));
         }
     }
 
