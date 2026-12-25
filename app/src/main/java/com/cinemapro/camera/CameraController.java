@@ -53,6 +53,8 @@ public final class CameraController implements CameraBackend {
     private final Context context;
     private final CameraManager manager;
     private CameraDevice device;
+    private boolean openingDevice;
+    private Runnable pendingCloseCallback;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
     private CameraCharacteristics characteristics;
@@ -538,28 +540,59 @@ public final class CameraController implements CameraBackend {
 
     private void openSelectedDevice() throws CameraAccessException {
         final String requestId = cameraId;
-        manager.openCamera(requestId, new CameraDevice.StateCallback() {
-            @Override public void onOpened(CameraDevice camera) {
-                if (closing || !requestId.equals(cameraId)) {
+        openingDevice = true;
+        try {
+            manager.openCamera(requestId, new CameraDevice.StateCallback() {
+                @Override public void onOpened(CameraDevice camera) {
+                    openingDevice = false;
+                    if (closing || !requestId.equals(cameraId)) {
+                        camera.close();
+                        return;
+                    }
+                    device = camera;
+                    startPreview();
+                }
+                @Override public void onDisconnected(CameraDevice camera) {
+                    openingDevice = false;
                     camera.close();
-                    return;
+                    if (device == camera) device = null;
+                    if (requestId.equals(cameraId)) {
+                        handleCameraOpenFailure(context.getString(R.string.camera_disconnected));
+                    }
                 }
-                device = camera;
-                startPreview();
-            }
-            @Override public void onDisconnected(CameraDevice camera) {
-                camera.close();
-                if (device == camera) device = null;
-                if (requestId.equals(cameraId)) handleCameraOpenFailure(context.getString(R.string.camera_disconnected));
-            }
-            @Override public void onError(CameraDevice camera, int error) {
-                camera.close();
-                if (device == camera) device = null;
-                if (requestId.equals(cameraId)) {
-                    handleCameraOpenFailure(context.getString(R.string.camera2_error_format, error));
+                @Override public void onError(CameraDevice camera, int error) {
+                    openingDevice = false;
+                    camera.close();
+                    if (device == camera) device = null;
+                    if (requestId.equals(cameraId)) {
+                        handleCameraOpenFailure(context.getString(R.string.camera2_error_format, error));
+                    }
                 }
-            }
-        }, null);
+                @Override public void onClosed(CameraDevice camera) {
+                    openingDevice = false;
+                    if (device == camera) device = null;
+                    completePendingCloseCallback();
+                }
+            }, null);
+        } catch (CameraAccessException | RuntimeException e) {
+            openingDevice = false;
+            completePendingCloseCallback();
+            throw e;
+        }
+    }
+
+    private void completePendingCloseCallback() {
+        Runnable callback = pendingCloseCallback;
+        pendingCloseCallback = null;
+        if (callback != null) callback.run();
+    }
+
+    @Override
+    public void close(Runnable onClosed) {
+        boolean waitForDevice = device != null || openingDevice;
+        pendingCloseCallback = onClosed;
+        close();
+        if (!waitForDevice) completePendingCloseCallback();
     }
 
     public List<String> getAvailableLensIds() {
