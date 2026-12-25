@@ -319,6 +319,17 @@ public final class MainActivity extends Activity {
         camera.open(preview.getHolder(), savedCameraId, new CameraController.Listener() {
             @Override public void onReady() {
                 runOnUiThread(() -> {
+                    if (deferredLensRestoreId != null) {
+                        String restoreId = deferredLensRestoreId;
+                        deferredLensRestoreId = null;
+                        if (camera != null && !restoreId.equals(camera.getCurrentCameraId())) {
+                            if (camera.switchCamera(restoreId)) {
+                                status.setText("RESTORING CAMERA");
+                                return;
+                            }
+                            deferredLensRestoreId = restoreId;
+                        }
+                    }
                     status.setText("CAMERA READY");
                     if (!initializedCameraMode) {
                         configureInitialVideoMode();
@@ -769,37 +780,52 @@ public final class MainActivity extends Activity {
         }
         List<String> ids = camera.getAvailableLensIds();
         if (ids.isEmpty()) {
-            unsupported("Camera switching");
+            unsupported("Camera discovery");
             return;
         }
-        String[] labels = new String[ids.size()];
-        int selected = 0;
+        String[] choices = new String[ids.size()];
+        String[] details = new String[ids.size()];
         for (int i = 0; i < ids.size(); i++) {
-            labels[i] = camera.getLensLabel(ids.get(i));
-            if (ids.get(i).equals(camera.getCurrentCameraId())) selected = i;
+            String id = ids.get(i);
+            choices[i] = camera.getLensLabel(id);
+            details[i] = compactLensDetails(camera.getLensDetails(id));
         }
-        new AlertDialog.Builder(this).setTitle("Discovered camera lenses")
-                .setItems(labels, (dialog, which) -> showLensDetails(ids.get(which)))
-                .setNegativeButton("Close", null).show();
+        String originalId = camera.getCurrentCameraId();
+        int originalIndex = ids.indexOf(originalId);
+        String original = originalIndex >= 0 ? choices[originalIndex] : camera.getCurrentLensLabel();
+
+        showOptionPanel("LENS DISCOVERY", choices, details, original, value -> {
+            int index = indexOf(choices, value);
+            if (index < 0) return;
+            String nextId = ids.get(index);
+            if (nextId.equals(camera.getCurrentCameraId())) {
+                lens = camera.getLensLabel(nextId);
+                refresh();
+                return;
+            }
+            if (camera.switchCamera(nextId)) {
+                lens = camera.getLensLabel(nextId);
+                preferences.edit().putString(PREF_CAMERA_ID, nextId).apply();
+                status.setText("SWITCHING CAMERA");
+                refresh();
+            } else if (restoringOptionPanel) {
+                deferredLensRestoreId = nextId;
+            } else {
+                Toast.makeText(this, "Camera switch is unavailable while another switch is active.",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
-    private void showLensDetails(String cameraId) {
-        String details = camera.getLensDetails(cameraId);
-        new AlertDialog.Builder(this)
-                .setTitle("Lens discovery · " + camera.getLensLabel(cameraId))
-                .setMessage(details)
-                .setPositiveButton("Use this lens", (dialog, which) -> {
-                    if (camera.switchCamera(cameraId)) {
-                        lens = camera.getLensLabel(cameraId);
-                        status.setText("SWITCHING CAMERA");
-                        refresh();
-                    } else {
-                        Toast.makeText(this, "Camera switch was rejected; current lens is unchanged.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                })
-                .setNegativeButton("Close", null)
-                .show();
+    private String compactLensDetails(String details) {
+        if (details == null || details.isEmpty()) return "Camera2 optical metadata unavailable";
+        String[] lines = details.split("\\n");
+        StringBuilder summary = new StringBuilder();
+        for (int i = 2; i < lines.length && i < 6; i++) {
+            if (summary.length() > 0) summary.append("  ·  ");
+            summary.append(lines[i].trim());
+        }
+        return summary.length() == 0 ? "Camera2 optical metadata available" : summary.toString();
     }
 
     private void chooseFocus() {
@@ -1031,6 +1057,8 @@ public final class MainActivity extends Activity {
     private LinearLayout activeOptionPanel;
     private String activePanelOriginal;
     private String activePanelSelected;
+    private String deferredLensRestoreId;
+    private boolean restoringOptionPanel;
     private java.util.function.Consumer<String> activePanelResult;
 
     private void pick(String title, String[] choices, java.util.function.Consumer<String> result) {
@@ -1220,8 +1248,10 @@ public final class MainActivity extends Activity {
     }
 
     private void cancelOptionPanel() {
+        restoringOptionPanel = true;
         if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty())
             activePanelResult.accept(activePanelOriginal);
+        restoringOptionPanel = false;
         closeOptionPanel();
     }
 
