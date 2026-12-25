@@ -100,6 +100,7 @@ public final class CameraController {
     public static final int STABILIZATION_OPTICAL = 2;
     private int stabilizationMode = STABILIZATION_OFF;
     private String stabilizationFallbackReason;
+    private String lastStabilizationReadout = "";
 
     private MediaRecorder recorder;
     private ParcelFileDescriptor outputDescriptor;
@@ -905,7 +906,11 @@ public final class CameraController {
                 else if (eis != null || ois != null) actual = "OFF";
                 Rect crop = result.get(CaptureResult.SCALER_CROP_REGION);
                 String cropText = crop == null ? "CROP UNKNOWN" : "CROP " + crop.width() + "×" + crop.height();
-                notifyStabilizationStatus(stabilizationFallbackReason == null ? actual : actual + " — " + stabilizationFallbackReason, cropText);
+                String readout = (stabilizationFallbackReason == null ? actual : actual + " — " + stabilizationFallbackReason) + " · " + cropText;
+                if (!readout.equals(lastStabilizationReadout)) {
+                    lastStabilizationReadout = readout;
+                    notifyStabilizationStatus(stabilizationFallbackReason == null ? actual : actual + " — " + stabilizationFallbackReason, cropText);
+                }
             }
         };
     }
