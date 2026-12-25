@@ -70,6 +70,7 @@ public final class Camera4Backend implements CameraBackend {
     private Sensor gyroSensor;
     private boolean gyroListenerRegistered;
     private boolean gyroStabilizationAvailable;
+    private String gyroUnavailableReason = "Not initialized";
     private boolean gyroStabilizationEnabled;
 
     private String cameraId;
@@ -156,13 +157,29 @@ public final class Camera4Backend implements CameraBackend {
 
     private void configureGyroStabilizer() {
         stopGyroStabilizer();
-        if (sensorManager == null || cameraHandler == null || selectedSize == null) return;
+        gyroUnavailableReason = "Gyroscope or camera calibration unavailable";
+        if (sensorManager == null || cameraHandler == null || selectedSize == null) {
+            gyroUnavailableReason = "Sensor service or camera mode unavailable";
+            return;
+        }
         Sensor gyroscope = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
-        if (gyroscope == null) return;
+        if (gyroscope == null) {
+            gyroUnavailableReason = "Device has no gyroscope sensor";
+            return;
+        }
         try {
             CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
+            Integer timestampSource = characteristics.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE);
+            if (timestampSource == null || timestampSource
+                    != CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME) {
+                gyroUnavailableReason = "Camera timestamps do not advertise a shared real-time clock";
+                return;
+            }
             Rect activeArray = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
-            if (activeArray == null || activeArray.width() <= 0 || activeArray.height() <= 0) return;
+            if (activeArray == null || activeArray.width() <= 0 || activeArray.height() <= 0) {
+                gyroUnavailableReason = "Camera active-array calibration is missing";
+                return;
+            }
 
             float fx, fy, cx, cy;
             float[] calibration = characteristics.get(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION);
@@ -177,7 +194,10 @@ public final class Camera4Backend implements CameraBackend {
                         CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
                 SizeF physicalSize = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
                 if (focalLengths == null || focalLengths.length == 0 || physicalSize == null
-                        || physicalSize.getWidth() <= 0f || physicalSize.getHeight() <= 0f) return;
+                        || physicalSize.getWidth() <= 0f || physicalSize.getHeight() <= 0f) {
+                    gyroUnavailableReason = "Lens intrinsics and physical sensor size are unavailable";
+                    return;
+                }
                 fx = focalLengths[0] / physicalSize.getWidth() * activeArray.width();
                 fy = focalLengths[0] / physicalSize.getHeight() * activeArray.height();
                 cx = activeArray.exactCenterX();
@@ -218,18 +238,19 @@ public final class Camera4Backend implements CameraBackend {
             gyroStabilizer = stabilizer;
             gyroSensor = gyroscope;
             gyroStabilizationAvailable = true;
+            gyroUnavailableReason = "";
             stabilizer.setEnabled(gyroStabilizationEnabled);
             if (gyroStabilizationEnabled && !registerGyroSensor()) {
                 gyroStabilizationAvailable = false;
+                gyroUnavailableReason = "Gyroscope listener registration failed";
                 gyroStabilizationEnabled = false;
                 camera4Preferences.edit().putBoolean("gyro_stabilization_enabled", false).apply();
                 stabilizer.setEnabled(false);
-                notifyError("Camera4 could not register the gyroscope sensor listener.");
             }
         } catch (Exception e) {
             gyroStabilizer = null;
             gyroStabilizationAvailable = false;
-            notifyError("Camera4 gyro stabilization unavailable: " + e.getMessage());
+            gyroUnavailableReason = "Calibration discovery failed: " + e.getMessage();
         }
     }
 
@@ -260,6 +281,7 @@ public final class Camera4Backend implements CameraBackend {
         String mode = selectedHighSpeed ? "CONSTRAINED HIGH SPEED" : "REGULAR";
         String gyro = isGyroStabilizationEnabled() ? "ON"
                 : (isGyroStabilizationAvailable() ? "OFF" : "UNAVAILABLE");
+        String gyroReason = gyroStabilizationAvailable ? "" : gyroUnavailableReason;
         Camera4GyroStabilizer stabilizer = gyroStabilizer;
         long gyroSynced = stabilizer == null ? 0L : stabilizer.getSynchronizedFrameCount();
         long gyroUnsynced = stabilizer == null ? 0L : stabilizer.getUnsynchronizedFrameCount();
@@ -269,6 +291,7 @@ public final class Camera4Backend implements CameraBackend {
                     + "Requested rate: " + selectedFps + " FPS\n"
                     + "GPU pipeline: waiting for camera frames\n"
                     + "Gyro stabilization: " + gyro + "\n"
+                    + (gyroReason.isEmpty() ? "" : "Gyro unavailable reason: " + gyroReason + "\n")
                     + "Gyro frame sync: " + gyroSynced + " aligned / "
                     + gyroUnsynced + " unsynchronized";
         }
@@ -277,10 +300,12 @@ public final class Camera4Backend implements CameraBackend {
                         + "\nGPU output rate: %.1f FPS\nFrames received: %d"
                         + "\nGPU frames output: %d\nEstimated source frame gaps: %d"
                         + "\nGPU texture buffers: %d\nGyro stabilization: %s"
+                        + "\nGyro unavailable reason: %s"
                         + "\nGyro frame sync: %d aligned / %d unsynchronized",
                 mode, selectedFps, stats.renderedFramesPerSecond,
                 stats.receivedFrames, stats.renderedFrames, stats.estimatedSkippedFrames,
-                stats.textureBufferCount, gyro, gyroSynced, gyroUnsynced);
+                stats.textureBufferCount, gyro, gyroReason.isEmpty() ? "N/A" : gyroReason,
+                gyroSynced, gyroUnsynced);
     }
 
     @Override public boolean isGyroStabilizationAvailable() {
