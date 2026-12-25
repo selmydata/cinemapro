@@ -82,4 +82,7 @@ public abstract class CameraEngine implements CameraBackend {
     @Override public final void setGyroStabilizationEnabled(boolean enabled) {
         backend.setGyroStabilizationEnabled(enabled);
     }
+    @Override public final String getCamera4Diagnostics() {
+        return backend.getCamera4Diagnostics();
+    }
 }
