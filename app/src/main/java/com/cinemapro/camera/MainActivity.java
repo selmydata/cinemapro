@@ -229,6 +229,7 @@ public final class MainActivity extends Activity {
         }
         pendingRecordingStart = false;
         camera.startRecording(withAudio);
+        updateStabilizationControlLock();
     }
 
     private void promptSilentRecording() {
@@ -355,6 +356,7 @@ public final class MainActivity extends Activity {
             @Override public void onError(String message) {
                 runOnUiThread(() -> {
                     recording = false;
+                    updateStabilizationControlLock();
                     updateRecordButton();
                     if (camera != null && camera.getCurrentCameraId() != null) {
                         lens = camera.getCurrentLensLabel();
