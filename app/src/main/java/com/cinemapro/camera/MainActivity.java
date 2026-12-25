@@ -381,7 +381,7 @@ public final class MainActivity extends Activity {
             @Override public void onRecordingStopped(String savedLocation) {
                 runOnUiThread(() -> {
                     recording = false;
-                    status.setText("CAMERA READY");
+                    status.setText(cameraReadyStatus());
                     updateRecordButton();
                     uiHandler.removeCallbacks(timecodeTicker);
                     updateReadouts();
@@ -412,7 +412,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onImageCaptureError(String message) {
                 runOnUiThread(() -> {
-                    status.setText(recording ? "RECORDING" : "CAMERA READY");
+                    status.setText(recording ? "RECORDING" : cameraReadyStatus());
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
                 });
             }
