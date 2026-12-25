@@ -291,6 +291,13 @@ public final class Camera4GyroStabilizer implements SensorEventListener {
 
     private static double[] clampRotation(double[] quaternion, double maximumRadians) {
         double[] normalized = normalize(quaternion);
+        // q and -q encode the same orientation. Canonicalize the sign so the clamp always
+        // measures and applies the shortest angular correction.
+        if (normalized[0] < 0.0) {
+            normalized = new double[]{
+                    -normalized[0], -normalized[1], -normalized[2], -normalized[3]
+            };
+        }
         double angle = 2.0 * Math.acos(Math.max(-1.0, Math.min(1.0, normalized[0])));
         if (angle <= maximumRadians || angle < 1.0e-9) return normalized;
         return slerp(identityQuaternion(), normalized, maximumRadians / angle);
