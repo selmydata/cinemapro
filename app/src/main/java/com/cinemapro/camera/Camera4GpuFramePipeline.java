@@ -193,17 +193,32 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
 
     /** Replaces either output Surface without recreating the camera input Surface. */
     public void setOutputSurfaces(Surface previewSurface, Surface encoderSurface) {
+        setOutputSurfaces(previewSurface, encoderSurface, null);
+    }
+
+    /**
+     * Replaces output Surfaces and invokes the callback on the main thread after EGL has
+     * attached them. This is used to start MediaRecorder only after its input Surface is live.
+     */
+    public void setOutputSurfaces(Surface previewSurface, Surface encoderSurface,
+                                  Runnable onReady) {
         if (!isValid(previewSurface) && !isValid(encoderSurface)) {
             notifyError("At least one valid GPU output Surface is required.");
             return;
         }
         Handler handler;
         synchronized (stateLock) {
-            if (closeRequested || glHandler == null) return;
+            if (closeRequested || glHandler == null) {
+                notifyError("Camera4 GPU pipeline is not running.");
+                return;
+            }
             handler = glHandler;
         }
         handler.post(() -> {
-            if (eglDisplay == EGL14.EGL_NO_DISPLAY || closeRequested) return;
+            if (eglDisplay == EGL14.EGL_NO_DISPLAY || closeRequested) {
+                notifyError("Camera4 GPU pipeline is not initialized.");
+                return;
+            }
             destroyWindowSurface(previewEglSurface);
             destroyWindowSurface(encoderEglSurface);
             previewEglSurface = EGL14.EGL_NO_SURFACE;
@@ -213,6 +228,11 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             try {
                 previewEglSurface = createWindowSurface(previewOutput);
                 encoderEglSurface = createWindowSurface(encoderOutput);
+                if (onReady != null) {
+                    mainHandler.post(() -> {
+                        if (!closeRequested) onReady.run();
+                    });
+                }
             } catch (RuntimeException e) {
                 notifyError("Could not attach Camera4 GPU output: " + e.getMessage());
             }
