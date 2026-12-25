@@ -94,8 +94,10 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
     private HandlerThread glThread;
     private Handler glHandler;
     private boolean startRequested;
-    private boolean closeRequested;
-    private int expectedFrameRate;
+    private volatile boolean closeRequested;
+    private volatile int expectedFrameRate;
+    private final FloatBuffer vertexBuffer = ByteBuffer.allocateDirect(FULLSCREEN_QUAD.length * 4)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer();
 
     // EGL state. Accessed only on glHandler.
     private android.opengl.EGLDisplay eglDisplay = EGL14.EGL_NO_DISPLAY;
@@ -186,6 +188,7 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
             handler = glHandler;
         }
         handler.post(() -> {
+            if (eglDisplay == EGL14.EGL_NO_DISPLAY || closeRequested) return;
             destroyWindowSurface(previewEglSurface);
             destroyWindowSurface(encoderEglSurface);
             previewEglSurface = EGL14.EGL_NO_SURFACE;
@@ -419,8 +422,8 @@ public final class Camera4GpuFramePipeline implements AutoCloseable {
 
     private void draw(int program, int textureTarget, int textureId, float[] textureMatrix) {
         GLES20.glUseProgram(program);
-        FloatBuffer vertices = ByteBuffer.allocateDirect(FULLSCREEN_QUAD.length * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer();
+        FloatBuffer vertices = vertexBuffer;
+        vertices.clear();
         vertices.put(FULLSCREEN_QUAD).position(0);
 
         int positionLocation = GLES20.glGetAttribLocation(program, "aPosition");
