@@ -26,7 +26,32 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- 3x3 framing guides, drawn over the preview. -->
+            <View
+                android:id="@+id/aspect_mask_top"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="#F0000000"
+                android:visibility="gone" />
+            <View
+                android:id="@+id/aspect_mask_bottom"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="#F0000000"
+                android:visibility="gone" />
+            <View
+                android:id="@+id/aspect_mask_left"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="#F0000000"
+                android:visibility="gone" />
+            <View
+                android:id="@+id/aspect_mask_right"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="#F0000000"
+                android:visibility="gone" />
+
+            <!-- 3x3 framing guides, drawn inside the selected aspect ratio. -->
             <FrameLayout
                 android:id="@+id/frame_lines"
                 android:layout_width="match_parent"
@@ -218,17 +243,25 @@
                     android:letterSpacing="0.04" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/empty_clips"
-                android:layout_width="wrap_content"
+            <HorizontalScrollView
+                android:id="@+id/clip_reel_scroll"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:layout_marginStart="3dp"
-                android:paddingStart="8dp"
-                android:text="NO CLIPS RECORDED"
-                android:textColor="#686D73"
-                android:textSize="10sp"
-                android:letterSpacing="0.05" />
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:fillViewport="false"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/clip_reel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp" />
+            </HorizontalScrollView>
         </LinearLayout>
     </LinearLayout>
 
@@ -309,6 +342,12 @@
 
                 <include
                     android:id="@+id/look_control"
+                    layout="@layout/control_item"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp" />
+
+                <include
+                    android:id="@+id/aspect_control"
                     layout="@layout/control_item"
                     android:layout_width="match_parent"
                     android:layout_height="52dp" />
