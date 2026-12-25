@@ -459,39 +459,43 @@ public final class MainActivity extends Activity {
             return;
         }
         List<Size> sizes = camera.getSupportedVideoSizes();
-        if (sizes.isEmpty()) return;
-
-        String[] labels = new String[sizes.size()];
-        int selectedIndex = 0;
-        for (int i = 0; i < sizes.size(); i++) {
-            labels[i] = CameraController.formatResolutionLabel(sizes.get(i))
-                    + "  (" + CameraController.formatSize(sizes.get(i)) + ")";
-            if (sizes.get(i).equals(selectedSize)) selectedIndex = i;
+        if (sizes.isEmpty()) {
+            unsupported("Video resolutions");
+            return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("Supported video resolution")
-                .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
-                    Size nextSize = sizes.get(which);
-                    List<Integer> rates = camera.getSupportedFrameRates(nextSize);
-                    int nextFps = rates.contains(parseFps())
-                            ? parseFps() : camera.getMaxFrameRate(nextSize);
-                    if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
-                        Toast.makeText(this, "That resolution has no usable frame-rate mode.",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        selectedSize = nextSize;
-                        resolution = CameraController.formatResolutionLabel(nextSize);
-                        fps = String.valueOf(nextFps);
-                        persistVideoMode();
-                        refresh();
-                        adjustPreviewBounds();
-                        adaptManualShutterForFrameRate();
-                    }
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        String[] choices = new String[sizes.size()];
+        String[] details = new String[sizes.size()];
+        for (int i = 0; i < sizes.size(); i++) {
+            Size size = sizes.get(i);
+            choices[i] = CameraController.formatResolutionLabel(size) + "  ·  "
+                    + CameraController.formatSize(size);
+            List<Integer> rates = camera.getSupportedFrameRates(size);
+            details[i] = rates.isEmpty() ? "No compatible frame rate advertised"
+                    : "Supported recording rates: " + rates + " FPS";
+        }
+        String original = CameraController.formatResolutionLabel(selectedSize) + "  ·  "
+                + CameraController.formatSize(selectedSize);
+        showOptionPanel("RESOLUTION", choices, details, original, value -> {
+            int index = indexOf(choices, value);
+            if (index < 0) return;
+            Size nextSize = sizes.get(index);
+            List<Integer> rates = camera.getSupportedFrameRates(nextSize);
+            int nextFps = rates.contains(parseFps())
+                    ? parseFps() : camera.getMaxFrameRate(nextSize);
+            if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
+                Toast.makeText(this, "That resolution has no usable frame-rate mode.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            selectedSize = nextSize;
+            resolution = CameraController.formatResolutionLabel(nextSize);
+            fps = String.valueOf(nextFps);
+            persistVideoMode();
+            refresh();
+            adjustPreviewBounds();
+            adaptManualShutterForFrameRate();
+        });
     }
 
     private void chooseFrameRate() {
@@ -506,29 +510,37 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             return;
         }
-        String[] labels = new String[rates.size()];
-        int selectedIndex = 0;
+        String[] choices = new String[rates.size()];
+        String[] details = new String[rates.size()];
         for (int i = 0; i < rates.size(); i++) {
-            labels[i] = rates.get(i) + " FPS";
-            if (rates.get(i) == parseFps()) selectedIndex = i;
+            int rate = rates.get(i);
+            choices[i] = rate + " FPS";
+            details[i] = "Available at " + CameraController.formatSize(selectedSize)
+                    + " · standard Camera2 recording session";
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Supported frame rates")
-                .setSingleChoiceItems(labels, selectedIndex, (dialog, which) -> {
-                    int nextFps = rates.get(which);
-                    if (camera.setVideoMode(selectedSize, nextFps)) {
-                        fps = String.valueOf(nextFps);
-                        persistVideoMode();
-                        refresh();
-                        adaptManualShutterForFrameRate();
-                    } else {
-                        Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        String original = parseFps() + " FPS";
+        showOptionPanel("FRAME RATE", choices, details, original, value -> {
+            int index = indexOf(choices, value);
+            if (index < 0) return;
+            int nextFps = rates.get(index);
+            if (camera.setVideoMode(selectedSize, nextFps)) {
+                fps = String.valueOf(nextFps);
+                persistVideoMode();
+                refresh();
+                adaptManualShutterForFrameRate();
+            } else {
+                Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private int indexOf(String[] values, String selected) {
+        if (values == null || selected == null) return -1;
+        for (int i = 0; i < values.length; i++) {
+            if (selected.equals(values[i])) return i;
+        }
+        return -1;
     }
 
     private void adjustPreviewBounds() {
