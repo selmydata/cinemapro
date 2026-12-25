@@ -660,22 +660,34 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseIso() {
-        if (!cameraReady() || !camera.supportsManualIso()) {
-            unsupported("Manual ISO");
-            return;
-        }
-        Range<Integer> range = camera.isoRange();
-        TreeSet<Integer> values = new TreeSet<>();
-        int[] candidates = new int[]{50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
-                500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400,
-                8000, 10000, 12800, 16000, 20000, 25600};
-        for (int value : candidates) if (value >= range.getLower() && value <= range.getUpper()) values.add(value);
-        values.add(range.getLower());
-        values.add(range.getUpper());
+        if (!cameraReady()) return;
+        boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
         List<String> options = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         options.add("AUTO");
-        for (Integer value : values) options.add(String.valueOf(value));
-        pick("ISO", options.toArray(new String[0]), value -> {
+        details.add(manualAvailable
+                ? "Camera controls sensor sensitivity automatically"
+                : "Manual sensor sensitivity is not advertised by this camera");
+
+        if (manualAvailable) {
+            Range<Integer> range = camera.isoRange();
+            TreeSet<Integer> values = new TreeSet<>();
+            int[] candidates = new int[]{50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
+                    500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400,
+                    8000, 10000, 12800, 16000, 20000, 25600};
+            for (int value : candidates) {
+                if (value >= range.getLower() && value <= range.getUpper()) values.add(value);
+            }
+            values.add(range.getLower());
+            values.add(range.getUpper());
+            for (Integer value : values) {
+                options.add(String.valueOf(value));
+                details.add("Manual sensor sensitivity · ISO " + value);
+            }
+        }
+
+        showOptionPanel("ISO", options.toArray(new String[0]),
+                details.toArray(new String[0]), iso, value -> {
             if ("AUTO".equals(value)) {
                 iso = "AUTO";
                 shutter = "AUTO";
@@ -695,25 +707,33 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseShutter() {
-        if (!cameraReady() || !camera.supportsManualExposure()) {
-            unsupported("Manual shutter");
-            return;
-        }
-        Range<Long> range = camera.exposureRange();
-        int[] denominators = new int[]{15, 24, 25, 30, 48, 50, 60, 80, 100, 120,
-                160, 200, 240, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
-                2000, 2500, 3200, 4000, 5000, 6400, 8000};
+        if (!cameraReady()) return;
+        boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
         List<String> options = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         options.add("AUTO");
-        for (int denominator : denominators) {
-            long exposureNs = 1_000_000_000L / denominator;
-            long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
-            if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()
-                    && exposureNs <= framePeriodNs) {
-                options.add("1/" + denominator);
+        details.add(manualAvailable
+                ? "Automatic exposure time · camera meters each frame"
+                : "Manual shutter timing is not available for this camera");
+
+        if (manualAvailable) {
+            Range<Long> range = camera.exposureRange();
+            int[] denominators = new int[]{15, 24, 25, 30, 48, 50, 60, 80, 100, 120,
+                    160, 200, 240, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
+                    2000, 2500, 3200, 4000, 5000, 6400, 8000};
+            for (int denominator : denominators) {
+                long exposureNs = 1_000_000_000L / denominator;
+                long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
+                if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()
+                        && exposureNs <= framePeriodNs) {
+                    options.add("1/" + denominator);
+                    details.add("Manual exposure · frame period " + String.valueOf(parseFps()) + " FPS");
+                }
             }
         }
-        pick("Shutter speed", options.toArray(new String[0]), value -> {
+
+        showOptionPanel("SHUTTER SPEED", options.toArray(new String[0]),
+                details.toArray(new String[0]), shutter, value -> {
             if ("AUTO".equals(value)) {
                 iso = "AUTO";
                 shutter = "AUTO";
@@ -736,24 +756,43 @@ public final class MainActivity extends Activity {
         if (!cameraReady()) return;
         int[] supported = camera.supportedEffectModes();
         List<String> labels = new ArrayList<>();
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF)) labels.add("STANDARD");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO)) labels.add("MONO");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA)) labels.add("SEPIA");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA)) labels.add("AQUA");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE)) labels.add("NEGATIVE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE)) labels.add("SOLARIZE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE)) labels.add("POSTERIZE");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD)) labels.add("BLACKBOARD");
-        if (contains(supported, CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD)) labels.add("WHITEBOARD");
+        List<String> details = new ArrayList<>();
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF,
+                "STANDARD", "No additional Camera2 color effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO,
+                "MONO", "Monochrome camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA,
+                "SEPIA", "Warm sepia camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA,
+                "AQUA", "Aqua-toned camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE,
+                "NEGATIVE", "Inverted colors");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE,
+                "SOLARIZE", "Solarized color effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE,
+                "POSTERIZE", "Reduced color levels");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD,
+                "BLACKBOARD", "High-contrast blackboard effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD,
+                "WHITEBOARD", "High-contrast whiteboard effect");
         if (labels.isEmpty()) {
             unsupported("Camera color effects");
             return;
         }
-        pick("Camera look", labels.toArray(new String[0]), value -> {
-            look = value;
-            applyLook();
-            refresh();
-        });
+        showOptionPanel("LOOK", labels.toArray(new String[0]), details.toArray(new String[0]),
+                look, value -> {
+                    look = value;
+                    applyLook();
+                    refresh();
+                });
+    }
+
+    private void addLookOption(List<String> labels, List<String> details, int[] supported,
+            int mode, String label, String detail) {
+        if (contains(supported, mode)) {
+            labels.add(label);
+            details.add(detail + " · Camera2");
+        }
     }
 
     private void applyLook() {
@@ -836,20 +875,40 @@ public final class MainActivity extends Activity {
 
     private void chooseFocus() {
         if (!cameraReady()) return;
-        if (!camera.supportsManualFocus()) {
-            unsupported("Manual focus");
-            return;
-        }
-        float minimumDistance = camera.minimumFocusDistance();
+        boolean manualAvailable = camera.supportsManualFocus();
+        float minimumDistance = manualAvailable ? camera.minimumFocusDistance() : 0f;
         List<String> options = new ArrayList<>();
+        List<String> details = new ArrayList<>();
         options.add("AF");
-        options.add("INFINITY");
-        if (minimumDistance >= 0.5f) options.add("2m");
-        if (minimumDistance >= 1.0f) options.add("1m");
-        if (minimumDistance >= 2.0f) options.add("0.5m");
-        if (minimumDistance >= 4.0f) options.add("0.25m");
-        options.add("NEAR");
-        pick("Focus distance", options.toArray(new String[0]), value -> {
+        details.add(manualAvailable
+                ? "Continuous autofocus using the active camera lens"
+                : "Autofocus only · manual focus is not advertised");
+
+        if (manualAvailable) {
+            options.add("INFINITY");
+            details.add("Manual focus fixed at infinity");
+            if (minimumDistance >= 0.5f) {
+                options.add("2m");
+                details.add("Manual focus distance · approximately 2 metres");
+            }
+            if (minimumDistance >= 1.0f) {
+                options.add("1m");
+                details.add("Manual focus distance · approximately 1 metre");
+            }
+            if (minimumDistance >= 2.0f) {
+                options.add("0.5m");
+                details.add("Manual focus distance · approximately 0.5 metres");
+            }
+            if (minimumDistance >= 4.0f) {
+                options.add("0.25m");
+                details.add("Manual focus distance · approximately 0.25 metres");
+            }
+            options.add("NEAR");
+            details.add("Closest advertised focus position");
+        }
+
+        showOptionPanel("FOCUS", options.toArray(new String[0]), details.toArray(new String[0]),
+                focus, value -> {
             focus = value;
             if ("AF".equals(value)) {
                 camera.setManualFocus(false, 0f);
