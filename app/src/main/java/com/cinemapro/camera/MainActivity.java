@@ -3,12 +3,14 @@ package com.cinemapro.camera;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.ContentUris;
 import android.content.IntentFilter;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.drawable.ColorDrawable;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
@@ -1535,30 +1537,81 @@ public final class MainActivity extends Activity {
                     REQUEST_STORAGE_PERMISSION);
             return;
         }
+
         List<MediaItem> items = queryCinemaMedia();
-        if (items.isEmpty()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("All files")
-                    .setMessage("No Cinema Pro recordings or frame grabs were found.")
-                    .setPositiveButton("OK", null)
-                    .show();
-            return;
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        View gallery = getLayoutInflater().inflate(R.layout.dialog_clip_gallery, null, false);
+        dialog.setContentView(gallery);
+
+        String projectName = preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+        ((TextView) gallery.findViewById(R.id.gallery_title))
+                .setText(projectName + "  /  ALL FILES");
+        ((TextView) gallery.findViewById(R.id.gallery_subtitle))
+                .setText("Clips and frame grabs  ·  " + items.size());
+
+        gallery.findViewById(R.id.gallery_back).setOnClickListener(v -> dialog.dismiss());
+        gallery.findViewById(R.id.gallery_close).setOnClickListener(v -> dialog.dismiss());
+
+        LinearLayout rows = gallery.findViewById(R.id.gallery_rows);
+        TextView empty = gallery.findViewById(R.id.gallery_empty);
+        View galleryScroll = gallery.findViewById(R.id.gallery_scroll);
+        rows.removeAllViews();
+        galleryScroll.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
+        empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+
+        SimpleDateFormat dateFormat = new SimpleDateFormat("MMM d  ·  HH:mm", Locale.getDefault());
+        for (int first = 0; first < items.size(); first += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+
+            for (int column = 0; column < 2; column++) {
+                int index = first + column;
+                if (index >= items.size()) {
+                    View spacer = new View(this);
+                    row.addView(spacer, new LinearLayout.LayoutParams(0, dp(112), 1f));
+                    continue;
+                }
+
+                MediaItem item = items.get(index);
+                View tile = getLayoutInflater().inflate(R.layout.item_clip_gallery, row, false);
+                LinearLayout.LayoutParams tileParams =
+                        new LinearLayout.LayoutParams(0, dp(112), 1f);
+                tileParams.setMargins(dp(5), dp(5), dp(5), dp(5));
+                row.addView(tile, tileParams);
+
+                TextView clipTitle = tile.findViewById(R.id.gallery_clip_title);
+                TextView clipMeta = tile.findViewById(R.id.gallery_clip_meta);
+                TextView clipType = tile.findViewById(R.id.gallery_clip_duration);
+                ImageView thumbnail = tile.findViewById(R.id.gallery_thumbnail);
+
+                clipTitle.setText(item.name);
+                clipMeta.setText((item.video ? "VIDEO" : "STILL FRAME")
+                        + "  ·  " + dateFormat.format(new Date(item.dateAdded * 1000L)));
+                clipType.setText("TAP TO OPEN");
+                thumbnail.setContentDescription(
+                        (item.video ? "Video thumbnail: " : "Frame thumbnail: ") + item.name);
+
+                Bitmap bitmap = loadMediaThumbnail(item);
+                if (bitmap != null) thumbnail.setImageBitmap(bitmap);
+                tile.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    openMediaItem(item);
+                });
+            }
+
+            rows.addView(row, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
 
-        SimpleDateFormat dateFormat = new SimpleDateFormat("MMM d · HH:mm", Locale.getDefault());
-        String[] labels = new String[items.size()];
-        for (int i = 0; i < items.size(); i++) {
-            MediaItem item = items.get(i);
-            String kind = item.video ? "VIDEO" : "FRAME";
-            labels[i] = kind + "   " + item.name + "   ·   " +
-                    dateFormat.format(new Date(item.dateAdded * 1000L));
+        dialog.setCancelable(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new ColorDrawable(android.graphics.Color.BLACK));
+            dialog.getWindow().setLayout(
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
         }
-        new AlertDialog.Builder(this)
-                .setTitle("All files · " + items.size())
-                .setItems(labels, (dialog, which) -> openMediaItem(items.get(which)))
-                .setNegativeButton("Close", null)
-                .setNeutralButton("Refresh", (dialog, which) -> showClips())
-                .show();
     }
 
     private List<MediaItem> queryCinemaMedia() {
