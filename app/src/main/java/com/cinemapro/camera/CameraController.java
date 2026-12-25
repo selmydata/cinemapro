@@ -132,19 +132,31 @@ public final class CameraController implements CameraBackend {
                 ? preferredCameraId : findBackCamera();
         loadExternalCameraCharacteristics(cameraId);
         List<Size> externalSizes = getExternalCaptureSizes();
-        selectedSize = externalSizes.isEmpty() ? null : externalSizes.get(0);
-        if (selectedSize == null) {
-            throw new IllegalStateException(
-                    "Camera has no SurfaceTexture output compatible with an AVC encoder.");
+        if (!externalSizes.isEmpty()) {
+            selectedSize = externalSizes.get(0);
+            selectedFps = getExternalMaxFrameRate(selectedSize);
+            if (!setExternalVideoMode(selectedSize, selectedFps)) {
+                throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+            }
+        } else {
+            List<Size> highSpeedSizes = getExternalHighSpeedCaptureSizes();
+            if (highSpeedSizes.isEmpty()) {
+                throw new IllegalStateException(
+                        "Camera has no SurfaceTexture output compatible with an AVC encoder.");
+            }
+            selectedSize = highSpeedSizes.get(0);
+            List<Range<Integer>> highSpeedRates = getExternalHighSpeedFrameRates(selectedSize);
+            if (highSpeedRates.isEmpty()) {
+                throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+            }
+            selectedFps = highSpeedRates.get(highSpeedRates.size() - 1).getUpper();
+            setExternalHighSpeedMode(selectedSize, selectedFps);
         }
-        selectedFps = getExternalMaxFrameRate(selectedSize);
-        if (!setExternalVideoMode(selectedSize, selectedFps)) {
-            throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
-        }
+
         imageThread = new HandlerThread("CinemaProCamera4StillCapture");
         imageThread.start();
         imageHandler = new Handler(imageThread.getLooper());
-        createImageReader(selectedSize);
+        if (selectedFpsRange != null) createImageReader(selectedSize);
     }
 
     private void loadExternalCameraCharacteristics(String id) throws CameraAccessException {
@@ -169,15 +181,27 @@ public final class CameraController implements CameraBackend {
         List<Size> sizes = getExternalCaptureSizes();
         Size nextSize = previousSize != null && sizes.contains(previousSize)
                 ? previousSize : (sizes.isEmpty() ? null : sizes.get(0));
+        if (nextSize != null) {
+            List<Integer> rates = getExternalSupportedFrameRates(nextSize);
+            int nextFps = rates.contains(previousFps) ? previousFps : getExternalMaxFrameRate(nextSize);
+            if (!setExternalVideoMode(nextSize, nextFps)) {
+                throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
+            }
+            return;
+        }
+
+        List<Size> highSpeedSizes = getExternalHighSpeedCaptureSizes();
+        nextSize = previousSize != null && highSpeedSizes.contains(previousSize)
+                ? previousSize : (highSpeedSizes.isEmpty() ? null : highSpeedSizes.get(0));
         if (nextSize == null || !configurePreviewBufferSize(nextSize)) {
             throw new IllegalStateException(context.getString(R.string.selected_camera_no_video_modes));
         }
-        List<Integer> rates = getExternalSupportedFrameRates(nextSize);
-        int nextFps = rates.contains(previousFps) ? previousFps : getExternalMaxFrameRate(nextSize);
-        if (!setExternalVideoMode(nextSize, nextFps)) {
+        List<Range<Integer>> highSpeedRates = getExternalHighSpeedFrameRates(nextSize);
+        if (highSpeedRates.isEmpty()) {
             throw new IllegalStateException(context.getString(R.string.selected_camera_no_fps));
         }
-        recreateImageReader(nextSize);
+        int nextFps = highSpeedRates.get(highSpeedRates.size() - 1).getUpper();
+        setExternalHighSpeedMode(nextSize, nextFps);
     }
 
     List<Size> getExternalCaptureSizes() {
@@ -312,7 +336,10 @@ public final class CameraController implements CameraBackend {
         selectedSize = size;
         selectedFps = fps;
         selectedFpsRange = range;
-        if (sizeChanged) recreateImageReader(size);
+        if (imageHandler != null) {
+            if (sizeChanged) recreateImageReader(size);
+            else if (imageReader == null) createImageReader(size);
+        }
         return true;
     }
 
@@ -356,6 +383,10 @@ public final class CameraController implements CameraBackend {
         selectedSize = size;
         selectedFps = fps;
         selectedFpsRange = null;
+        if (imageReader != null && !imageCaptureInFlight) {
+            imageReader.close();
+            imageReader = null;
+        }
     }
 
     Surface getExternalStillCaptureSurface() {
