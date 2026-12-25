@@ -59,6 +59,8 @@ public final class Camera4Backend implements CameraBackend {
     private Size selectedSize;
     private int selectedFps;
     private boolean closing;
+    private boolean awaitingDeviceClose;
+    private boolean pendingCameraOpen;
     private boolean recording;
     private boolean recordingStarting;
 
@@ -153,6 +155,10 @@ public final class Camera4Backend implements CameraBackend {
 
     private void openSelectedCamera() {
         if (closing || cameraHandler == null || !isValid(cameraInputSurface)) return;
+        if (awaitingDeviceClose) {
+            pendingCameraOpen = true;
+            return;
+        }
         try {
             cameraManager.openCamera(cameraId, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice camera) {
@@ -174,6 +180,16 @@ public final class Camera4Backend implements CameraBackend {
                     camera.close();
                     if (device == camera) device = null;
                     if (!closing) notifyError(context.getString(R.string.camera2_error_format, error));
+                }
+
+                @Override public void onClosed(CameraDevice camera) {
+                    if (awaitingDeviceClose) {
+                        awaitingDeviceClose = false;
+                        if (pendingCameraOpen && !closing) {
+                            pendingCameraOpen = false;
+                            openSelectedCamera();
+                        }
+                    }
                 }
             }, cameraHandler);
         } catch (Exception e) {
@@ -244,8 +260,10 @@ public final class Camera4Backend implements CameraBackend {
         }
         repeatingRequest = null;
         if (device != null) {
-            device.close();
+            CameraDevice oldDevice = device;
             device = null;
+            awaitingDeviceClose = true;
+            oldDevice.close();
         }
         cameraInputSurface = null;
     }
