@@ -29,7 +29,7 @@ The ring is bounded staging storage, not a way to increase sensor frame rate. It
 
 ## Active Camera4 capture path
 
-1. Camera4 discovers video modes that are compatible with both a `SurfaceTexture` camera output and the AVC encoder.
+1. Camera4 discovers regular video modes using the camera's `SurfaceTexture` output sizes and minimum frame durations, intersected with AVC encoder size/rate support. High-speed modes use the advertised constrained-session ranges.
 2. The GPU pipeline creates its camera input Surface.
 3. Camera4 creates an independent camera capture session targeting that input Surface. Regular modes also include the JPEG still-capture target.
 4. The pipeline copies and processes each incoming frame, then renders it to the visible preview.
