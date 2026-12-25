@@ -23,7 +23,7 @@ import android.os.HandlerThread;
 import android.util.Range;
 import android.util.Size;
 import android.util.SizeF;
-import android.view.SurfaceTexture;
+import android.graphics.SurfaceTexture;
 import android.widget.Button;
 import android.widget.TextView;
 
