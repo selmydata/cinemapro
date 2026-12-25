@@ -793,7 +793,11 @@ public final class Camera4Backend implements CameraBackend {
         if (previewHolder != null) previewSurface = previewHolder.getSurface();
         if (gpuPipeline != null && isValid(previewSurface)) {
             Surface recordingSurface = recorder == null ? null : recorder.getSurface();
-            gpuPipeline.setOutputSurfaces(previewSurface, recordingSurface);
+            gpuPipeline.setOutputSurfaces(previewSurface, recordingSurface, () -> {
+                if (recording && gpuPipeline != null) {
+                    gpuPipeline.setEncoderOutputEnabled(true);
+                }
+            });
         }
     }
 
@@ -867,6 +871,7 @@ public final class Camera4Backend implements CameraBackend {
                     recorder.start();
                     recordingStarting = false;
                     recording = true;
+                    gpuPipeline.setEncoderOutputEnabled(true);
                     if (listener != null) listener.onRecordingStarted();
                 } catch (Exception e) {
                     failRecording("Camera4 encoder could not start: " + e.getMessage());
