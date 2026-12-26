@@ -56,12 +56,12 @@ mod camera_ndk {
         }
     }
 
-    struct CameraIds(*mut ACameraManager, *mut ACameraIdList);
+    struct CameraIds(*mut ACameraIdList);
 
     impl Drop for CameraIds {
         fn drop(&mut self) {
-            if !self.1.is_null() && !self.0.is_null() {
-                unsafe { ACameraManager_deleteCameraIdList(self.0, self.1) };
+            if !self.0.is_null() {
+                unsafe { ACameraManager_deleteCameraIdList(self.0) };
             }
         }
     }
@@ -111,8 +111,8 @@ mod camera_ndk {
             return Err(format!("ACameraManager_getCameraIdList failed with status {status}"));
         }
 
-        let ids = CameraIds(manager.0, raw_list);
-        let list = unsafe { &*ids.1 };
+        let ids = CameraIds(raw_list);
+        let list = unsafe { &*ids.0 };
         let count = list.numCameras.max(0) as usize;
         let mut cameras = Vec::with_capacity(count);
 
