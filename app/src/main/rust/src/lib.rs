@@ -42,6 +42,7 @@ mod camera_ndk {
         ACameraManager_getCameraIdList, ACameraMetadata, ACameraMetadata_free,
         ACameraMetadata_isLogicalMultiCamera,
     };
+    use super::json_quote;
     use std::ffi::{CStr, c_char};
     use std::ptr;
 
