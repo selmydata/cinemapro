@@ -487,7 +487,7 @@ public final class MainActivity extends Activity {
         final int originalFps = parseFps();
         String original = CameraController.formatResolutionLabel(originalSize) + "  ·  "
                 + CameraController.formatSize(originalSize);
-        showOptionPanel("RESOLUTION", choices, details, original, value -> {
+        showDiscreteSelectionOverlay("RESOLUTION", choices, details, original, value -> {
             int index = indexOf(choices, value);
             if (index < 0) return;
             Size nextSize = sizes.get(index);
@@ -530,7 +530,7 @@ public final class MainActivity extends Activity {
             details[i] = "Available at " + CameraController.formatSize(selectedSize);
         }
         String original = parseFps() + " FPS";
-        showOptionPanel("FRAME RATE", choices, details, original, value -> {
+        showDiscreteSelectionOverlay("FRAME RATE", choices, details, original, value -> {
             int index = indexOf(choices, value);
             if (index < 0) return;
             int nextFps = rates.get(index);
@@ -648,7 +648,7 @@ public final class MainActivity extends Activity {
                 "Traditional 4:3 framing guide",
                 sensorDetail
         };
-        showOptionPanel("ASPECT RATIO", options, details, aspectRatio, value -> {
+        showDiscreteSelectionOverlay("ASPECT RATIO", options, details, aspectRatio, value -> {
             aspectRatio = value;
             preferences.edit().putString(PREF_ASPECT_RATIO, value).apply();
             refresh();
@@ -705,7 +705,7 @@ public final class MainActivity extends Activity {
         steps.add(range.getUpper());
         java.util.Map<String, Integer> options = new java.util.LinkedHashMap<>();
         for (int value : steps) options.put(formatEv(value * step), value);
-        showOptionPanel("EXPOSURE", options.keySet().toArray(new String[0]), evLabel, value -> {
+        showDiscreteSelectionOverlay("EXPOSURE", options.keySet().toArray(new String[0]), evLabel, value -> {
             Integer chosen = options.get(value);
             if (chosen == null) return;
             evSteps = chosen;
@@ -721,7 +721,7 @@ public final class MainActivity extends Activity {
 
     private void chooseAeLock() {
         if (!canAdjustAutoExposure("AE lock", camera != null && camera.supportsAeLock())) return;
-        showOptionPanel("AE LOCK", new String[]{"OFF", "ON"}, aeLockLabel(), value -> {
+        showDiscreteSelectionOverlay("AE LOCK", new String[]{"OFF", "ON"}, aeLockLabel(), value -> {
             aeLocked = "ON".equals(value);
             camera.setAeLock(aeLocked);
             refresh();
@@ -763,7 +763,7 @@ public final class MainActivity extends Activity {
             }
         }
 
-        showOptionPanel("ISO", options.toArray(new String[0]),
+        showDiscreteSelectionOverlay("ISO", options.toArray(new String[0]),
                 details.toArray(new String[0]), iso, value -> {
             if ("AUTO".equals(value)) {
                 iso = "AUTO";
@@ -813,7 +813,7 @@ public final class MainActivity extends Activity {
             }
         }
 
-        showOptionPanel("SHUTTER SPEED", options.toArray(new String[0]),
+        showDiscreteSelectionOverlay("SHUTTER SPEED", options.toArray(new String[0]),
                 details.toArray(new String[0]), shutter, value -> {
             if ("AUTO".equals(value)) {
                 iso = "AUTO";
@@ -860,7 +860,7 @@ public final class MainActivity extends Activity {
             unsupported("Camera color effects");
             return;
         }
-        showOptionPanel("LOOK", labels.toArray(new String[0]), details.toArray(new String[0]),
+        showDiscreteSelectionOverlay("LOOK", labels.toArray(new String[0]), details.toArray(new String[0]),
                 look, value -> {
                     look = value;
                     applyLook();
@@ -920,7 +920,7 @@ public final class MainActivity extends Activity {
         int originalIndex = ids.indexOf(originalId);
         String original = originalIndex >= 0 ? choices[originalIndex] : camera.getCurrentLensLabel();
 
-        showOptionPanel("LENS DISCOVERY", choices, details, original, value -> {
+        showDiscreteSelectionOverlay("LENS DISCOVERY", choices, details, original, value -> {
             int index = indexOf(choices, value);
             if (index < 0) return;
             String nextId = ids.get(index);
@@ -988,7 +988,7 @@ public final class MainActivity extends Activity {
             details.add("Closest advertised focus position");
         }
 
-        showOptionPanel("FOCUS", options.toArray(new String[0]), details.toArray(new String[0]),
+        showDiscreteSelectionOverlay("FOCUS", options.toArray(new String[0]), details.toArray(new String[0]),
                 focus, value -> {
             focus = value;
             if ("AF".equals(value)) {
@@ -1068,7 +1068,7 @@ public final class MainActivity extends Activity {
             choices.add("FLUORESCENT");
             details.add("Fluorescent-light correction preset");
         }
-        showOptionPanel("WHITE BALANCE", choices.toArray(new String[0]),
+        showDiscreteSelectionOverlay("WHITE BALANCE", choices.toArray(new String[0]),
                 details.toArray(new String[0]), wb, value -> {
             wb = value;
             applyWhiteBalance();
@@ -1248,6 +1248,17 @@ public final class MainActivity extends Activity {
             default: return "";
         }
         return ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).getText().toString();
+    }
+
+    private void showDiscreteSelectionOverlay(String title, String[] choices, String original,
+            java.util.function.Consumer<String> result) {
+        showDiscreteSelectionOverlay(title, choices, null, original, result);
+    }
+
+    private void showDiscreteSelectionOverlay(String title, String[] choices, String[] details,
+            String original, java.util.function.Consumer<String> result) {
+        if (choices == null || choices.length == 0 || result == null) return;
+        new DiscreteSelectionOverlay(this, title, choices, details, original, result).show();
     }
 
     private void showOptionPanel(String title, String[] choices, String original,
@@ -1541,7 +1552,7 @@ public final class MainActivity extends Activity {
                 "Record video without audio input"
         };
         String original = audioEnabled ? choices[0] : choices[1];
-        showOptionPanel("AUDIO RECORDING", choices, details, original, value -> {
+        showDiscreteSelectionOverlay("AUDIO RECORDING", choices, details, original, value -> {
             audioEnabled = choices[0].equals(value);
             preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
             Toast.makeText(this, audioEnabled ? "Audio recording enabled."
