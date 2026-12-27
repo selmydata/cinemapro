@@ -247,7 +247,9 @@ public final class CameraController {
             }
             if (optics.length() == 0) optics.append(context.getString(R.string.lens_camera));
             return side + " · " + optics + " · ID " + id;
-        } catch (CameraAccessException e) {
+        } catch (Exception e) {
+            android.util.Log.w("CinemaProCamera",
+                    "Unable to read lens label for camera " + id, e);
             return context.getString(R.string.lens_camera_id_format, id);
         }
     }
