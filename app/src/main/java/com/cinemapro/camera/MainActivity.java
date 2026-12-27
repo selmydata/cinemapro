@@ -826,26 +826,68 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Stop recording before switching cameras.", Toast.LENGTH_SHORT).show();
             return;
         }
-        List<String> ids = camera.getAvailableLensIds();
-        if (ids.isEmpty()) {
+        List<LensDiscovery.LensInfo> inventory = camera.getLensInventory();
+        if (inventory.isEmpty()) {
             unsupported("Camera discovery");
             return;
         }
-        String[] choices = new String[ids.size()];
-        String[] details = new String[ids.size()];
-        for (int i = 0; i < ids.size(); i++) {
-            String id = ids.get(i);
+        String[] choices = new String[inventory.size()];
+        String[] details = new String[inventory.size()];
+        for (int i = 0; i < inventory.size(); i++) {
+            LensDiscovery.LensInfo entry = inventory.get(i);
+            String id = entry.getCameraId();
             choices[i] = camera.getLensLabel(id);
-            details[i] = camera.getLensDetails(id);
+            if (!entry.isIndependentlyOpenable()) {
+                choices[i] += " · LOGICAL ONLY";
+            }
+
+            StringBuilder detail = new StringBuilder(camera.getLensDetails(id));
+            detail.append("\nDiscovery classification: ");
+            if (entry.isPhysicalCamera()) {
+                detail.append("Physical camera");
+            } else if (entry.isLogicalCamera()) {
+                detail.append("Logical multi-camera device");
+            } else {
+                detail.append("Independently exposed camera");
+            }
+            detail.append("\nAccess: ").append(entry.getAccessLabel());
+
+            List<String> parents = entry.getParentLogicalCameraIds();
+            if (!parents.isEmpty()) {
+                detail.append("\nParent logical camera ID(s): ");
+                for (int parentIndex = 0; parentIndex < parents.size(); parentIndex++) {
+                    if (parentIndex > 0) detail.append(", ");
+                    detail.append(parents.get(parentIndex));
+                }
+            }
+            details[i] = detail.toString();
         }
         String originalId = camera.getCurrentCameraId();
-        int originalIndex = ids.indexOf(originalId);
+        int originalIndex = -1;
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.get(i).getCameraId().equals(originalId)) {
+                originalIndex = i;
+                break;
+            }
+        }
         String original = originalIndex >= 0 ? choices[originalIndex] : camera.getCurrentLensLabel();
 
         showOptionPanel("LENS DISCOVERY", choices, details, original, value -> {
             int index = indexOf(choices, value);
             if (index < 0) return;
-            String nextId = ids.get(index);
+            LensDiscovery.LensInfo selected = inventory.get(index);
+            String nextId = selected.getCameraId();
+            if (!selected.isIndependentlyOpenable()) {
+                String parentId = selected.getPrimaryParentLogicalCameraId();
+                String parentDescription = parentId == null
+                        ? "its parent logical camera"
+                        : "logical camera " + parentId;
+                Toast.makeText(this,
+                        "This physical sensor is only accessible through " + parentDescription
+                                + ". Direct switching is not supported yet.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             if (nextId.equals(camera.getCurrentCameraId())) {
                 lens = camera.getLensLabel(nextId);
                 refresh();
