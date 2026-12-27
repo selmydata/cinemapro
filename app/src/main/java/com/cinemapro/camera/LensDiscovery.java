@@ -114,23 +114,21 @@ public final class LensDiscovery {
         // Preserve the platform's ordering for independently exposed devices.
         for (String cameraId : cameraIds) {
             CameraCharacteristics chars = readCharacteristics(cameraId);
-            boolean logical = advertisesLogicalMultiCamera(chars);
+            Set<String> physicalIds = Collections.emptySet();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && chars != null) {
+                try {
+                    physicalIds = chars.getPhysicalCameraIds();
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Could not read physical IDs for camera " + cameraId, e);
+                }
+            }
+
+            boolean hasPhysicalMembers = physicalIds != null && !physicalIds.isEmpty();
+            boolean logical = advertisesLogicalMultiCamera(chars) || hasPhysicalMembers;
             inventory.put(cameraId, new LensInfo(
                     cameraId, true, false, logical, chars));
 
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || chars == null) {
-                continue;
-            }
-
-            Set<String> physicalIds;
-            try {
-                physicalIds = chars.getPhysicalCameraIds();
-            } catch (RuntimeException e) {
-                Log.w(TAG, "Could not read physical IDs for logical camera " + cameraId, e);
-                continue;
-            }
-
-            if (physicalIds == null || physicalIds.isEmpty()) {
+            if (!hasPhysicalMembers) {
                 continue;
             }
 
