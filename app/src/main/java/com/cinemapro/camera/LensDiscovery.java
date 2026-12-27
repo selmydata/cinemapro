@@ -110,40 +110,45 @@ public final class LensDiscovery {
         String[] cameraIds = manager.getCameraIdList();
         LinkedHashSet<String> exposedIds = new LinkedHashSet<>(Arrays.asList(cameraIds));
         Map<String, LensInfo> inventory = new LinkedHashMap<>();
+        Map<String, List<String>> physicalMembersByLogicalId = new LinkedHashMap<>();
 
-        // Preserve the platform's ordering for independently exposed devices.
+        // First pass: retain every camera that the platform exposes directly.
         for (String cameraId : cameraIds) {
             CameraCharacteristics chars = readCharacteristics(cameraId);
-            Set<String> physicalIds = Collections.emptySet();
+            List<String> physicalIds = new ArrayList<>();
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && chars != null) {
                 try {
-                    physicalIds = chars.getPhysicalCameraIds();
+                    Set<String> reportedIds = chars.getPhysicalCameraIds();
+                    if (reportedIds != null) {
+                        physicalIds.addAll(reportedIds);
+                        Collections.sort(physicalIds);
+                    }
                 } catch (RuntimeException e) {
                     Log.w(TAG, "Could not read physical IDs for camera " + cameraId, e);
                 }
             }
 
-            boolean hasPhysicalMembers = physicalIds != null && !physicalIds.isEmpty();
-            boolean logical = advertisesLogicalMultiCamera(chars) || hasPhysicalMembers;
+            boolean logical = advertisesLogicalMultiCamera(chars) || !physicalIds.isEmpty();
             inventory.put(cameraId, new LensInfo(
                     cameraId, true, false, logical, chars));
+            physicalMembersByLogicalId.put(cameraId, physicalIds);
+        }
 
-            if (!hasPhysicalMembers) {
-                continue;
-            }
-
-            List<String> orderedPhysicalIds = new ArrayList<>(physicalIds);
-            Collections.sort(orderedPhysicalIds);
-
-            for (String physicalId : orderedPhysicalIds) {
+        // Second pass: append nested physical IDs after all independently
+        // exposed devices, merging IDs that are also independently exposed.
+        for (Map.Entry<String, List<String>> logicalEntry
+                : physicalMembersByLogicalId.entrySet()) {
+            String parentLogicalId = logicalEntry.getKey();
+            for (String physicalId : logicalEntry.getValue()) {
                 if (physicalId == null || physicalId.trim().isEmpty()) {
                     continue;
                 }
 
                 LensInfo physicalInfo = inventory.get(physicalId);
                 if (physicalInfo == null) {
-                    // API 29+ explicitly permits querying characteristics for
-                    // physical IDs that are absent from getCameraIdList().
+                    // API 29+ permits querying characteristics for physical IDs
+                    // that are absent from getCameraIdList().
                     CameraCharacteristics physicalChars = null;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         physicalChars = readCharacteristics(physicalId);
@@ -158,7 +163,7 @@ public final class LensDiscovery {
                     inventory.put(physicalId, physicalInfo);
                 }
 
-                physicalInfo.markPhysical(cameraId);
+                physicalInfo.markPhysical(parentLogicalId);
             }
         }
 
