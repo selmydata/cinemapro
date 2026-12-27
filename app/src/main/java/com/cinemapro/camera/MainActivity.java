@@ -904,43 +904,191 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Stop recording before switching cameras.", Toast.LENGTH_SHORT).show();
             return;
         }
+
         List<String> ids = camera.getAvailableLensIds();
         if (ids.isEmpty()) {
             unsupported("Camera discovery");
             return;
         }
-        String[] choices = new String[ids.size()];
-        String[] details = new String[ids.size()];
-        for (int i = 0; i < ids.size(); i++) {
-            String id = ids.get(i);
-            choices[i] = camera.getLensLabel(id);
-            details[i] = camera.getLensDetails(id);
-        }
-        String originalId = camera.getCurrentCameraId();
-        int originalIndex = ids.indexOf(originalId);
-        String original = originalIndex >= 0 ? choices[originalIndex] : camera.getCurrentLensLabel();
+        showLensSelectionPanel(ids);
+    }
 
-        showDiscreteSelectionOverlay("LENS DISCOVERY", choices, details, original, value -> {
-            int index = indexOf(choices, value);
-            if (index < 0) return;
-            String nextId = ids.get(index);
-            if (nextId.equals(camera.getCurrentCameraId())) {
-                lens = camera.getLensLabel(nextId);
-                refresh();
-                return;
+    /**
+     * The Sony-style lens chooser lives inside the right-hand settings workspace.
+     * It leaves the viewfinder and recording controls in place, stages a selection,
+     * and switches cameras only when SET is pressed.
+     */
+    private void showLensSelectionPanel(List<String> ids) {
+        if (camera == null || ids == null || ids.isEmpty()) return;
+
+        LinearLayout workspace = findViewById(R.id.right_workspace);
+        ScrollView settings = findViewById(R.id.settings_panel);
+        LinearLayout actions = findViewById(R.id.capture_actions);
+        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+
+        final String originalId = camera.getCurrentCameraId();
+        int selectedIndex = ids.indexOf(originalId);
+        if (selectedIndex < 0) selectedIndex = 0;
+        final String[] pendingCameraId = {ids.get(selectedIndex)};
+
+        String[] choices = new String[ids.size()];
+        for (int i = 0; i < ids.size(); i++) {
+            choices[i] = camera.getLensLabel(ids.get(i));
+        }
+        for (int i = 0; i < choices.length; i++) {
+            boolean duplicate = false;
+            for (int j = 0; j < choices.length; j++) {
+                if (i != j && choices[i].equals(choices[j])) {
+                    duplicate = true;
+                    break;
+                }
             }
-            if (camera.switchCamera(nextId)) {
+            if (duplicate) choices[i] += "  ·  ID " + ids.get(i);
+        }
+
+        activePanelOriginal = originalId == null ? "" : originalId;
+        activePanelSelected = pendingCameraId[0];
+        activePanelIso = iso;
+        activePanelShutter = shutter;
+        activePanelResult = null;
+
+        settings.setVisibility(View.GONE);
+        activeOptionPanel = new SidebarPanel();
+        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
+        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(8, 9, 11));
+        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(4));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView title = panelText("Lens", 12, "#E8E8E8");
+        title.setLetterSpacing(0.02f);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1f));
+
+        LinearLayout stabiliser = new LinearLayout(this);
+        stabiliser.setGravity(Gravity.CENTER_VERTICAL);
+        stabiliser.setOrientation(LinearLayout.HORIZONTAL);
+        TextView stabiliserLabel = panelText("Stabiliser", 9, "#A5A8AC");
+        stabiliserLabel.setPadding(0, 0, dp(4), 0);
+        TextView stabiliserValue = panelText("Off", 9, "#858A90");
+        stabiliser.addView(stabiliserLabel);
+        stabiliser.addView(stabiliserValue);
+        header.addView(stabiliser, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
+        activeOptionPanel.addView(header);
+
+        final View[] markers = new View[ids.size()];
+        final TextView[] labels = new TextView[ids.size()];
+
+        ScrollView list = new ScrollView(this);
+        list.setFillViewport(true);
+        list.setVerticalScrollBarEnabled(false);
+        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setGravity(Gravity.CENTER);
+
+        for (int i = 0; i < ids.size(); i++) {
+            final int index = i;
+            final String candidateId = ids.get(i);
+            boolean selected = candidateId.equals(pendingCameraId[0]);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setMinimumHeight(dp(42));
+            row.setPadding(dp(4), dp(2), dp(4), dp(2));
+            row.setClickable(true);
+            row.setFocusable(true);
+
+            View marker = new View(this);
+            android.graphics.drawable.GradientDrawable markerShape =
+                    new android.graphics.drawable.GradientDrawable();
+            markerShape.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            markerShape.setColor(android.graphics.Color.parseColor("#E8B64C"));
+            marker.setBackground(markerShape);
+            marker.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+            LinearLayout.LayoutParams markerParams = new LinearLayout.LayoutParams(dp(5), dp(5));
+            markerParams.setMargins(0, 0, dp(8), 0);
+            row.addView(marker, markerParams);
+            markers[i] = marker;
+
+            TextView label = panelText(choices[i], 12, selected ? "#F0F0F0" : "#858A90");
+            label.setGravity(Gravity.CENTER_VERTICAL);
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(label, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            labels[i] = label;
+
+            row.setContentDescription(choices[i] + (selected ? ", selected" : ""));
+            row.setOnClickListener(v -> {
+                pendingCameraId[0] = candidateId;
+                activePanelSelected = candidateId;
+                for (int choiceIndex = 0; choiceIndex < ids.size(); choiceIndex++) {
+                    boolean isSelected = ids.get(choiceIndex).equals(candidateId);
+                    markers[choiceIndex].setVisibility(isSelected ? View.VISIBLE : View.INVISIBLE);
+                    labels[choiceIndex].setTextColor(android.graphics.Color.parseColor(
+                            isSelected ? "#F0F0F0" : "#858A90"));
+                }
+                boolean stabilisationAvailable =
+                        camera != null && camera.supportsOpticalStabilization(candidateId);
+                stabiliserValue.setText(stabilisationAvailable ? "On" : "Off");
+                stabiliserValue.setTextColor(android.graphics.Color.parseColor(
+                        stabilisationAvailable ? "#E8B64C" : "#858A90"));
+            });
+
+            rows.addView(row, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+        }
+
+        list.addView(rows, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
+        activeOptionPanel.addView(list, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        boolean stabilisationAvailable =
+                camera.supportsOpticalStabilization(pendingCameraId[0]);
+        stabiliserValue.setText(stabilisationAvailable ? "On" : "Off");
+        stabiliserValue.setTextColor(android.graphics.Color.parseColor(
+                stabilisationAvailable ? "#E8B64C" : "#858A90"));
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView cancel = panelText("Cancel", 11, "#C1C3C6");
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(dp(12), 0, dp(12), 0);
+        cancel.setOnClickListener(v -> cancelOptionPanel());
+        footer.addView(cancel, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)));
+
+        TextView set = panelText("Set", 11, "#E8B64C");
+        set.setGravity(Gravity.CENTER);
+        set.setPadding(dp(10), 0, dp(4), 0);
+        set.setOnClickListener(v -> {
+            String nextId = pendingCameraId[0];
+            if (nextId != null && !nextId.equals(originalId)) {
+                if (camera == null || !camera.switchCamera(nextId)) {
+                    Toast.makeText(this, "Camera switch is unavailable right now.",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 lens = camera.getLensLabel(nextId);
                 preferences.edit().putString(PREF_CAMERA_ID, nextId).apply();
                 status.setText("SWITCHING CAMERA");
-                refresh();
-            } else if (restoringOptionPanel) {
-                deferredLensRestoreId = nextId;
-            } else {
-                Toast.makeText(this, "Camera switch is unavailable while another switch is active.",
-                        Toast.LENGTH_SHORT).show();
             }
+            closeOptionPanel();
         });
+        footer.addView(set, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)));
+        activeOptionPanel.addView(footer);
+
+        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
+                new LinearLayout.LayoutParams(-1, 0, 3.15f));
     }
 
     private String compactLensDetails(String details) {

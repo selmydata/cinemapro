@@ -237,24 +237,76 @@ public final class CameraController {
         try {
             CameraCharacteristics c = manager.getCameraCharacteristics(id);
             Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-            String side = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT
-                    ? context.getString(R.string.lens_front)
-                    : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
-                    ? context.getString(R.string.lens_external)
-                    : context.getString(R.string.lens_back);
+            String prefix = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT
+                    ? "FRONT · " : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
+                    ? "EXTERNAL · " : "";
+
             float[] focalLengths = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-            StringBuilder optics = new StringBuilder();
-            if (focalLengths != null) {
+            String focalLabel = "";
+            if (focalLengths != null && focalLengths.length > 0) {
+                float min = Float.MAX_VALUE;
+                float max = 0f;
                 for (float focal : focalLengths) {
-                    if (optics.length() > 0) optics.append('/');
-                    optics.append(String.format(Locale.US, "%.1fmm", focal));
+                    if (focal <= 0f) continue;
+                    min = Math.min(min, focal);
+                    max = Math.max(max, focal);
+                }
+                if (min < Float.MAX_VALUE) {
+                    android.util.SizeF sensor = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                    double cropFactor = sensor != null && sensor.getWidth() > 0f && sensor.getHeight() > 0f
+                            ? 43.2666d / Math.hypot(sensor.getWidth(), sensor.getHeight()) : 1d;
+                    int equivalentMin = Math.max(1, (int) Math.round(min * cropFactor));
+                    int equivalentMax = Math.max(equivalentMin, (int) Math.round(max * cropFactor));
+                    focalLabel = equivalentMin == equivalentMax
+                            ? equivalentMin + "mm"
+                            : equivalentMin + "–" + equivalentMax + "mm";
                 }
             }
-            if (optics.length() == 0) optics.append(context.getString(R.string.lens_camera));
-            return side + " · " + optics + " · ID " + id;
-        } catch (CameraAccessException e) {
+
+            float[] apertures = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES);
+            String apertureLabel = "";
+            if (apertures != null && apertures.length > 0) {
+                float min = Float.MAX_VALUE;
+                float max = 0f;
+                for (float aperture : apertures) {
+                    if (aperture <= 0f) continue;
+                    min = Math.min(min, aperture);
+                    max = Math.max(max, aperture);
+                }
+                if (min < Float.MAX_VALUE) {
+                    apertureLabel = min == max
+                            ? "f" + String.format(Locale.US, "%.1f", min)
+                            : "f" + String.format(Locale.US, "%.1f", min) + "–"
+                                    + String.format(Locale.US, "%.1f", max);
+                }
+            }
+
+            String optics = (focalLabel + (focalLabel.isEmpty() || apertureLabel.isEmpty()
+                    ? "" : " ") + apertureLabel).trim();
+            if (optics.isEmpty()) optics = "CAMERA · ID " + id;
+            return prefix + optics;
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
             return context.getString(R.string.lens_camera_id_format, id);
         }
+    }
+
+    public boolean supportsOpticalStabilization(String id) {
+        if (id == null) return false;
+        try {
+            return supportsOpticalStabilization(manager.getCameraCharacteristics(id));
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
+            return false;
+        }
+    }
+
+    private boolean supportsOpticalStabilization(CameraCharacteristics source) {
+        if (source == null) return false;
+        int[] modes = source.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+        if (modes == null) return false;
+        for (int mode : modes) {
+            if (mode == CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) return true;
+        }
+        return false;
     }
 
     public String getLensDetails(String id) {
@@ -289,13 +341,7 @@ public final class CameraController {
             Boolean flash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
             out.append("\nFlash: ").append(Boolean.TRUE.equals(flash) ? "Available" : "Unavailable");
 
-            int[] stabilization = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
-            boolean hasOis = false;
-            if (stabilization != null) {
-                for (int mode : stabilization) {
-                    if (mode == CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) hasOis = true;
-                }
-            }
+            boolean hasOis = supportsOpticalStabilization(c);
             out.append("\nOptical stabilization: ").append(hasOis ? "Supported" : "Not advertised");
 
             Integer hardware = c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
@@ -883,6 +929,10 @@ public final class CameraController {
     private void applySettings(CaptureRequest.Builder builder) {
         builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
         builder.set(CaptureRequest.CONTROL_AWB_MODE, whiteBalanceMode);
+        if (supportsOpticalStabilization(characteristics)) {
+            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+        }
 
         int[] afModes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
         if (afModes != null) {
