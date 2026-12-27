@@ -100,7 +100,9 @@ final class DiscreteSelectionOverlay {
         ScrollView list = new ScrollView(activity);
         list.setFillViewport(false);
         list.setClipToPadding(false);
-        list.setVerticalScrollBarEnabled(false);
+        list.setVerticalScrollBarEnabled(true);
+        list.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        list.setScrollbarFadingEnabled(true);
         list.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
 
         LinearLayout rows = new LinearLayout(activity);
