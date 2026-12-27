@@ -119,15 +119,15 @@ public final class MainActivity extends Activity {
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         adjustPreviewBounds());
 
-        setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
+        setControl(R.id.resolution_control, "Resolution", resolution, this::chooseResolution);
         setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
-        setControl(R.id.look_control, "LOOK", look, this::chooseLook);
-        setControl(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
-        setControl(R.id.lens_control, "LENS", lens, this::chooseLens);
+        setControl(R.id.look_control, "Look", look, this::chooseLook);
+        setControl(R.id.aspect_control, "Aspect", aspectRatio, this::chooseAspectRatio);
+        setControl(R.id.lens_control, "Lens", lens, this::chooseLens);
         setControl(R.id.iso_control, "ISO", iso, this::chooseIso);
         setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
-        setControl(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
-        setControl(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
+        setControl(R.id.shutter_control, "Shutter", shutter, this::chooseShutter);
+        setControl(R.id.focus_control, "Focus", focus, this::chooseFocus);
         setControl(R.id.ev_control, "EV", evLabel, this::chooseExposureCompensation);
         setControl(R.id.ae_lock_control, "AE LOCK", aeLockLabel(), this::chooseAeLock);
 
@@ -271,9 +271,21 @@ public final class MainActivity extends Activity {
 
         TextView memory = findViewById(R.id.memory_readout);
         if (memory != null) {
-            Runtime runtime = Runtime.getRuntime();
-            long usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
-            memory.setText("APP " + usedMb + "MB");
+            try {
+                android.os.StatFs storage = new android.os.StatFs(getFilesDir().getAbsolutePath());
+                double availableGb = storage.getAvailableBytes() / 1_000_000_000d;
+                memory.setText(String.format(Locale.US, "Mem. %.1fGB", availableGb));
+            } catch (Exception ignored) {
+                memory.setText("Mem. --GB");
+            }
+        }
+
+        TextView frameLinesReadout = findViewById(R.id.frame_lines_readout);
+        if (frameLinesReadout != null) {
+            View guides = findViewById(R.id.frame_lines);
+            frameLinesReadout.setText("Frame Lines "
+                    + (guides != null && guides.getVisibility() == View.VISIBLE
+                    ? aspectRatio : "Off"));
         }
 
         TextView clipNumber = findViewById(R.id.clip_number);
@@ -653,6 +665,7 @@ public final class MainActivity extends Activity {
             preferences.edit().putString(PREF_ASPECT_RATIO, value).apply();
             refresh();
             adjustPreviewBounds();
+            updateReadouts();
         });
     }
 
@@ -1687,6 +1700,7 @@ public final class MainActivity extends Activity {
             else if ("FRAME LINES".equals(value)) {
                 View lines = findViewById(R.id.frame_lines);
                 lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                updateReadouts();
             } else if ("AUDIO RECORDING".equals(value)) {
                 showAudioSettings();
             }
@@ -1972,15 +1986,15 @@ public final class MainActivity extends Activity {
         tile.addView(kind, kindParams);
         tile.setOnClickListener(v -> openMediaItem(item));
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(104), dp(62));
-        params.setMargins(dp(4), dp(4), dp(4), dp(4));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(88), dp(46));
+        params.setMargins(dp(3), dp(3), dp(3), dp(3));
         reel.addView(tile, params);
     }
 
     private Bitmap loadMediaThumbnail(MediaItem item) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return getContentResolver().loadThumbnail(item.uri, new Size(dp(104), dp(62)), null);
+                return getContentResolver().loadThumbnail(item.uri, new Size(dp(88), dp(46)), null);
             }
             long id = ContentUris.parseId(item.uri);
             return item.video
