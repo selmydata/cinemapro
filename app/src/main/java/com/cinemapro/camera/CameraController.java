@@ -59,6 +59,7 @@ public final class CameraController {
 
     private final Context context;
     private final CameraManager manager;
+    private final LensDiscovery lensDiscovery;
     private CameraDevice device;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
@@ -126,6 +127,7 @@ public final class CameraController {
     public CameraController(Context context) {
         this.context = context.getApplicationContext();
         manager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
+        lensDiscovery = new LensDiscovery(manager);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
@@ -203,6 +205,16 @@ public final class CameraController {
         try {
             return new ArrayList<>(Arrays.asList(manager.getCameraIdList()));
         } catch (CameraAccessException e) {
+            return Collections.emptyList();
+        }
+    }
+
+    /** Returns all exposed cameras plus physical-only cameras nested in logical devices. */
+    public List<LensDiscovery.LensInfo> getLensInventory() {
+        try {
+            return lensDiscovery.discover();
+        } catch (CameraAccessException e) {
+            android.util.Log.e("CinemaProCamera", "Lens inventory discovery failed", e);
             return Collections.emptyList();
         }
     }
