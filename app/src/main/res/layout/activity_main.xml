@@ -417,6 +417,26 @@
                         android:layout_weight="1" />
                 </LinearLayout>
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:orientation="horizontal">
+
+                    <include
+                        android:id="@+id/ev_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+
+                    <include
+                        android:id="@+id/ae_lock_control"
+                        layout="@layout/control_item"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
                 <include
                     android:id="@+id/focus_control"
                     layout="@layout/control_item"

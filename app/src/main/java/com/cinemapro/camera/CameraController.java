@@ -75,6 +75,8 @@ public final class CameraController {
     private CameraState rollbackCameraState;
     private boolean switchingCamera;
     private ImageReader imageReader;
+    private int exposureCompensation;
+    private boolean aeLock;
     private HandlerThread imageThread;
     private Handler imageHandler;
     private Uri imageOutputUri;
@@ -847,6 +849,37 @@ public final class CameraController {
         }
     }
 
+    public Range<Integer> exposureCompensationRange() {
+        return characteristics == null ? null
+                : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+    }
+
+    public float exposureCompensationStep() {
+        android.util.Rational step = characteristics == null ? null
+                : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+        return step == null ? 0f : step.floatValue();
+    }
+
+    public boolean supportsExposureCompensation() {
+        Range<Integer> range = exposureCompensationRange();
+        return range != null && range.getLower() < range.getUpper() && exposureCompensationStep() > 0f;
+    }
+
+    public boolean supportsAeLock() {
+        return characteristics != null && Boolean.TRUE.equals(
+                characteristics.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE));
+    }
+
+    public void setExposureCompensation(int steps) {
+        exposureCompensation = steps;
+        applyCurrentRequest();
+    }
+
+    public void setAeLock(boolean locked) {
+        aeLock = locked;
+        applyCurrentRequest();
+    }
+
     private void applySettings(CaptureRequest.Builder builder) {
         builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
         builder.set(CaptureRequest.CONTROL_AWB_MODE, whiteBalanceMode);
@@ -877,6 +910,11 @@ public final class CameraController {
             }
             builder.set(CaptureRequest.SENSOR_FRAME_DURATION, frameDuration);
         }
+        if (!manual && supportsExposureCompensation()) {
+            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
+                    clamp(exposureCompensation, exposureCompensationRange()));
+        }
+        if (supportsAeLock()) builder.set(CaptureRequest.CONTROL_AE_LOCK, !manual && aeLock);
         builder.set(CaptureRequest.CONTROL_EFFECT_MODE, colorEffectMode);
         if (manualFocus && supportsManualFocus()) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);

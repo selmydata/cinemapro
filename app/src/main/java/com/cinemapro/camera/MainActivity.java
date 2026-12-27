@@ -128,6 +128,8 @@ public final class MainActivity extends Activity {
         setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
         setControl(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
         setControl(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
+        setControl(R.id.ev_control, "EV", evLabel, this::chooseExposureCompensation);
+        setControl(R.id.ae_lock_control, "AE LOCK", aeLockLabel(), this::chooseAeLock);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -185,6 +187,8 @@ public final class MainActivity extends Activity {
         update(R.id.wb_control, wb);
         update(R.id.shutter_control, shutter);
         update(R.id.focus_control, focus);
+        update(R.id.ev_control, evLabel);
+        update(R.id.ae_lock_control, aeLockLabel());
     }
 
     private void requestStartupPermissions() {
@@ -341,6 +345,8 @@ public final class MainActivity extends Activity {
                     applyWhiteBalance();
                     applyLook();
                     applyFocusControl();
+                    camera.setExposureCompensation(evSteps);
+                    camera.setAeLock(aeLocked);
                     updateReadouts();
                     if (pendingRecordingStart && camera.isCaptureSessionReady()) {
                         boolean withAudio = pendingRecordingWithAudio;
@@ -662,8 +668,76 @@ public final class MainActivity extends Activity {
                 .apply();
     }
 
+    private void showNotSupported(String control) {
+        new AlertDialog.Builder(this)
+                .setMessage(getString(R.string.control_not_supported, control))
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private boolean canAdjustAutoExposure(String control, boolean supported) {
+        if (!cameraReady()) return false;
+        if (!supported) {
+            showNotSupported(control);
+            return false;
+        }
+        if (recording) {
+            Toast.makeText(this, R.string.stop_recording_first, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (!"AUTO".equals(iso)) {
+            Toast.makeText(this, R.string.auto_exposure_first, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        return true;
+    }
+
+    private void chooseExposureCompensation() {
+        if (!canAdjustAutoExposure("Exposure compensation",
+                camera != null && camera.supportsExposureCompensation())) return;
+        Range<Integer> range = camera.exposureCompensationRange();
+        float step = camera.exposureCompensationStep();
+        int stride = Math.max(1, (range.getUpper() - range.getLower()) / 24);
+        TreeSet<Integer> steps = new TreeSet<>();
+        for (int value = 0; value <= range.getUpper(); value += stride) steps.add(value);
+        for (int value = 0; value >= range.getLower(); value -= stride) steps.add(value);
+        steps.add(range.getLower());
+        steps.add(range.getUpper());
+        java.util.Map<String, Integer> options = new java.util.LinkedHashMap<>();
+        for (int value : steps) options.put(formatEv(value * step), value);
+        showOptionPanel("EXPOSURE", options.keySet().toArray(new String[0]), evLabel, value -> {
+            Integer chosen = options.get(value);
+            if (chosen == null) return;
+            evSteps = chosen;
+            evLabel = value;
+            camera.setExposureCompensation(evSteps);
+            refresh();
+        });
+    }
+
+    private String formatEv(float value) {
+        return value == 0f ? "0 EV" : String.format(Locale.US, "%+.1f EV", value);
+    }
+
+    private void chooseAeLock() {
+        if (!canAdjustAutoExposure("AE lock", camera != null && camera.supportsAeLock())) return;
+        showOptionPanel("AE LOCK", new String[]{"OFF", "ON"}, aeLockLabel(), value -> {
+            aeLocked = "ON".equals(value);
+            camera.setAeLock(aeLocked);
+            refresh();
+        });
+    }
+
+    private String aeLockLabel() {
+        return aeLocked ? "ON" : "OFF";
+    }
+
     private void chooseIso() {
         if (!cameraReady()) return;
+        if (!camera.supportsManualIso() || !camera.supportsManualExposure()) {
+            showNotSupported("ISO");
+            return;
+        }
         boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
         List<String> options = new ArrayList<>();
         List<String> details = new ArrayList<>();
@@ -711,6 +785,10 @@ public final class MainActivity extends Activity {
 
     private void chooseShutter() {
         if (!cameraReady()) return;
+        if (!camera.supportsManualIso() || !camera.supportsManualExposure()) {
+            showNotSupported("Shutter speed");
+            return;
+        }
         boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
         List<String> options = new ArrayList<>();
         List<String> details = new ArrayList<>();
@@ -1139,6 +1217,9 @@ public final class MainActivity extends Activity {
 
     private LinearLayout activeOptionPanel;
     private String activePanelOriginal;
+    private int evSteps;
+    private String evLabel = "0 EV";
+    private boolean aeLocked;
     private String activePanelSelected;
     private String activePanelIso;
     private String activePanelShutter;
@@ -1162,6 +1243,8 @@ public final class MainActivity extends Activity {
             case "LOOK": id = R.id.look_control; break;
             case "FOCUS": id = R.id.focus_control; break;
             case "WHITE BALANCE": id = R.id.wb_control; break;
+            case "EXPOSURE": id = R.id.ev_control; break;
+            case "AE LOCK": id = R.id.ae_lock_control; break;
             default: return "";
         }
         return ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).getText().toString();

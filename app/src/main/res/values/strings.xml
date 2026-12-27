@@ -195,4 +195,7 @@
     <string name="media_store_video_create_failed">Could not create video in MediaStore.</string>
     <string name="media_store_video_open_failed">Could not open video output.</string>
     <string name="media_store_video_uninitialized">Video output was not initialized.</string>
+    <string name="control_not_supported">%1$s is not supported on this camera.</string>
+    <string name="stop_recording_first">Stop recording to change this.</string>
+    <string name="auto_exposure_first">Set ISO and shutter to AUTO first.</string>
 </resources>
