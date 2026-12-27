@@ -200,10 +200,25 @@ public final class CameraController {
     }
 
     public List<String> getAvailableLensIds() {
+        List<String> ids;
         try {
-            return new ArrayList<>(Arrays.asList(manager.getCameraIdList()));
+            ids = new ArrayList<>(Arrays.asList(manager.getCameraIdList()));
         } catch (CameraAccessException e) {
             return Collections.emptyList();
+        }
+        for (int candidate = 0; candidate < 16; candidate++) {
+            String id = String.valueOf(candidate);
+            if (!ids.contains(id) && canDescribeCamera(id)) ids.add(id);
+        }
+        return ids;
+    }
+
+    private boolean canDescribeCamera(String id) {
+        try {
+            return manager.getCameraCharacteristics(id)
+                    .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) != null;
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
+            return false;
         }
     }
 
