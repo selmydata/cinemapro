@@ -38,6 +38,7 @@ final class CameraRecordingController {
         int recordingFrameRate();
         Range<Integer> recordingFrameRateRange();
         boolean isRecordingPreviewBufferReady();
+        boolean isVideoModeStillSupported(Size size, int fps);
         boolean isCameraClosing();
         void applyRecordingSettings(CaptureRequest.Builder builder);
         int recordingOutputOrientation();
