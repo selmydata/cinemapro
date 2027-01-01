@@ -11,6 +11,7 @@ import android.app.Application;
 import android.content.ContentValues;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
@@ -24,7 +25,6 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.GrantPermissionRule;
@@ -35,9 +35,6 @@ import org.junit.runner.RunWith;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -62,8 +59,11 @@ public final class WorkspaceMenuScreenshotTest {
         ActivityReference activityReference = new ActivityReference();
         application.registerActivityLifecycleCallbacks(activityReference);
 
-        try (ActivityScenario<MainActivity> scenario =
-                     ActivityScenario.launch(MainActivity.class)) {
+        try {
+            Intent launchIntent = new Intent(
+                    instrumentation.getTargetContext(), MainActivity.class);
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            instrumentation.getTargetContext().startActivity(launchIntent);
             MainActivity activity = activityReference.await();
             SystemClock.sleep(150L);
             screenshots.capture("00-camera-workspace");
@@ -179,9 +179,12 @@ public final class WorkspaceMenuScreenshotTest {
             screenshots.capture("08-menu-dismissed");
             Log.i(TAG, "Captured dismissed menu");
         } finally {
-            application.unregisterActivityLifecycleCallbacks(activityReference);
             screenshots.finish();
-            Log.i(TAG, "Published all screenshots and index");
+            MainActivity activeActivity = activityReference.current();
+            if (activeActivity != null && !activeActivity.isFinishing()) {
+                instrumentation.runOnMainSync(activeActivity::finish);
+            }
+            application.unregisterActivityLifecycleCallbacks(activityReference);
         }
     }
 
@@ -209,6 +212,10 @@ public final class WorkspaceMenuScreenshotTest {
     private static final class ActivityReference
             implements Application.ActivityLifecycleCallbacks {
         private final AtomicReference<MainActivity> current = new AtomicReference<>();
+
+        MainActivity current() {
+            return current.get();
+        }
 
         MainActivity await() throws Exception {
             long deadline = SystemClock.elapsedRealtime() + 10000L;
@@ -280,7 +287,6 @@ public final class WorkspaceMenuScreenshotTest {
     private static final class ScreenshotCollector {
         private final android.app.Instrumentation instrumentation;
         private final ContentResolver resolver;
-        private final List<String> index = new ArrayList<>();
         private int sequence;
 
         ScreenshotCollector(android.app.Instrumentation instrumentation) {
@@ -310,14 +316,10 @@ public final class WorkspaceMenuScreenshotTest {
                 bitmap.recycle();
             }
             publish(filename, "image/png", bytes.toByteArray(), true);
-            index.add(filename + "\t" + label);
         }
 
-        void finish() throws Exception {
-            StringBuilder manifest = new StringBuilder("file\tinteraction\n");
-            for (String entry : index) manifest.append(entry).append('\n');
-            publish("index.tsv", "text/tab-separated-values",
-                    manifest.toString().getBytes(StandardCharsets.UTF_8), false);
+        void finish() {
+            Log.i(TAG, "Captured " + sequence + " screenshots");
         }
 
         private void publish(String filename, String mimeType, byte[] data, boolean image)
