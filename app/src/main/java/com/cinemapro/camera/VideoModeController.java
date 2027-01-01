@@ -114,7 +114,7 @@ final class VideoModeController {
         if (camera != null && !restoreId.equals(camera.getCurrentCameraId())) {
             if (camera.switchCamera(restoreId)) {
                 lens = camera.getLensLabel(restoreId);
-                persistCurrentCameraId();
+                preferences.edit().putString(PREF_CAMERA_ID, restoreId).apply();
                 host.refresh();
                 host.setVideoModeStatus("RESTORING CAMERA");
                 return true;
