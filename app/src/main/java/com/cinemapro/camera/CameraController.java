@@ -310,7 +310,7 @@ public final class CameraController implements CameraStillCaptureController.Host
             notifyError(message + " " + context.getString(R.string.camera_preview_1080p_unavailable));
             return;
         }
-        recreateImageReader(selectedSize);
+        stillCapture.recreateImageReader(selectedSize);
         try {
             if (device == null && !closing) openSelectedDevice();
         } catch (Exception reopenError) {
