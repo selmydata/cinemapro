@@ -7,6 +7,7 @@ on:
       - refactor/agent-camera-session
       - refactor/split-mainactivity
       - ui/sony-menu-revamp
+      - feature/full-sensor-framing
   pull_request:
     branches:
       - main
