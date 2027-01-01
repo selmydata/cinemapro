@@ -99,7 +99,7 @@ final class CameraVideoCapabilities {
             String value) {
         if (value == null) return null;
         for (Size size : getSupportedVideoSizes(characteristics, streamMap)) {
-            if (CameraController.formatSize(size).equals(value)) return size;
+            if (CameraVideoModeFormatter.formatSize(size).equals(value)) return size;
         }
         return null;
     }
