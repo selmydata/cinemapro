@@ -23,6 +23,12 @@ final class CinemaMediaRepository {
         this.activity = activity;
     }
 
+    boolean canRead() {
+        return Build.VERSION.SDK_INT >= 29
+                || activity.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
     List<CinemaMediaItem> query() {
         List<CinemaMediaItem> items = new ArrayList<>();
         queryCollection(items, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true);
