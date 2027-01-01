@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
 
     private CameraController camera;
     private ControlTileController controls;
+    private OptionPanelController optionPanelController;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -110,6 +111,7 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
         controls = new ControlTileController(this);
+        optionPanelController = new OptionPanelController(this, this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -167,7 +169,7 @@ public final class MainActivity extends Activity {
         refreshClipSummary();
     }
 
-    private void refresh() {
+    void refresh() {
         controls.setValue(R.id.resolution_control, resolution);
         controls.setValue(R.id.fps_control, fps);
         controls.setValue(R.id.look_control, look);
@@ -1257,111 +1259,12 @@ public final class MainActivity extends Activity {
         activePanelShutter = shutter;
         activePanelResult = result;
         settings.setVisibility(View.GONE);
-
-        activeOptionPanel = new SwipeDismissLayout(this, this::cancelOptionPanel);
-        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
-        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
-        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView back = panelText("‹", 27, "#E8B64C");
-        back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> cancelOptionPanel());
-        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
-        TextView heading = panelText(title.toUpperCase(Locale.US), 12, "#E8E8E8");
-        heading.setLetterSpacing(0.06f);
-        header.addView(heading, new LinearLayout.LayoutParams(0, dp(36), 1));
-        activeOptionPanel.addView(header);
-
-        ScrollView list = new ScrollView(this);
-        list.setFillViewport(false);
-        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        for (int index = 0; index < choices.length; index++) {
-            final String choice = choices[index];
-            String detail = details != null && index < details.length && details[index] != null
-                    ? details[index] : panelChoiceDescription(title, choice);
-            LinearLayout row = new LinearLayout(this);
-            row.setTag(choice);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(9), dp(5), dp(7), dp(5));
-
-            LinearLayout titleLine = new LinearLayout(this);
-            titleLine.setGravity(Gravity.CENTER_VERTICAL);
-            titleLine.setOrientation(LinearLayout.HORIZONTAL);
-            TextView label = panelText(choice, 12, choice.equals(original) ? "#E8B64C" : "#D5D6D8");
-            label.setMaxLines(1);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            titleLine.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView marker = panelText(choice.equals(original) ? "●" : "○", 9,
-                    choice.equals(original) ? "#E8B64C" : "#656A70");
-            marker.setGravity(Gravity.CENTER);
-            titleLine.addView(marker, new LinearLayout.LayoutParams(dp(18), -2));
-            row.addView(titleLine);
-
-            if ("FRAME RATE".equals(title)) {
-                TextView subline = panelText(detail, 8, "#858A90");
-                subline.setMaxLines(1);
-                subline.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                row.addView(subline);
-            }
-
-            row.setBackgroundColor(choice.equals(original)
-                    ? android.graphics.Color.rgb(5, 6, 7)
-                    : android.graphics.Color.TRANSPARENT);
-            if ("LENS DISCOVERY".equals(title)) {
-                final String cameraSpecification = detail;
-                row.setOnLongClickListener(v -> {
-                    new AlertDialog.Builder(MainActivity.this)
-                            .setTitle(choice + " · CAMERA2")
-                            .setMessage(cameraSpecification == null || cameraSpecification.trim().isEmpty()
-                                    ? "Detailed Camera2 characteristics are unavailable for this camera."
-                                    : cameraSpecification)
-                            .setPositiveButton("CLOSE", null)
-                            .show();
-                    return true;
-                });
-            }
-            row.setOnClickListener(v -> {
-                if (activePanelResult != null) activePanelResult.accept(choice);
-                if (activeOptionPanel == null) return;
-                refresh();
-                String appliedChoice = currentPanelChoice(title, choices, choice);
-                activePanelSelected = appliedChoice;
-                updatePanelRowSelection(rows, appliedChoice);
-            });
-            rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            View divider = new View(this);
-            divider.setBackgroundColor(android.graphics.Color.rgb(42, 44, 47));
-            rows.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
-        }
-        list.addView(rows);
-        activeOptionPanel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout footer = new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cancel = panelButton("CANCEL");
-        cancel.setOnClickListener(v -> cancelOptionPanel());
-        TextView set = panelButton("SET");
-        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
-        set.setOnClickListener(v -> closeOptionPanel());
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        buttonParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(cancel, buttonParams);
-        LinearLayout.LayoutParams setParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        setParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(set, setParams);
-        activeOptionPanel.addView(footer);
+        activeOptionPanel = optionPanelController.create(title, choices, details, original, result);
         workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
                 new LinearLayout.LayoutParams(-1, 0, 3.15f));
     }
 
-    private String currentPanelChoice(String title, String[] choices, String fallback) {
+    String currentPanelChoice(String title, String[] choices, String fallback) {
         String current;
         if ("RESOLUTION".equals(title) && selectedSize != null) {
             current = CameraController.formatResolutionLabel(selectedSize) + "  ·  "
@@ -1378,7 +1281,7 @@ public final class MainActivity extends Activity {
         return indexOf(choices, current) >= 0 ? current : fallback;
     }
 
-    private String panelChoiceDescription(String title, String choice) {
+    String panelChoiceDescription(String title, String choice) {
         if ("Camera look".equals(title)) return "Camera2 color effect · " + choice;
         if ("Aspect ratio".equals(title)) return "Preview framing guide · " + choice;
         if ("ISO".equals(title)) return "AUTO or sensor sensitivity in ISO";
@@ -1388,39 +1291,7 @@ public final class MainActivity extends Activity {
         return "Available camera setting";
     }
 
-    private void updatePanelRowSelection(LinearLayout rows, String selected) {
-        for (int i = 0; i < rows.getChildCount(); i++) {
-            View child = rows.getChildAt(i);
-            if (!(child instanceof LinearLayout) || child.getTag() == null) continue;
-            LinearLayout row = (LinearLayout) child;
-            boolean active = selected.equals(String.valueOf(row.getTag()));
-            row.setBackgroundColor(active ? android.graphics.Color.rgb(5, 6, 7)
-                    : android.graphics.Color.TRANSPARENT);
-            LinearLayout titleLine = (LinearLayout) row.getChildAt(0);
-            TextView label = (TextView) titleLine.getChildAt(0);
-            TextView marker = (TextView) titleLine.getChildAt(1);
-            label.setTextColor(android.graphics.Color.parseColor(active ? "#E8B64C" : "#D5D6D8"));
-            marker.setText(active ? "●" : "○");
-            marker.setTextColor(android.graphics.Color.parseColor(active ? "#E8B64C" : "#656A70"));
-        }
-    }
-
-    private TextView panelText(String text, int size, String color) {
-        TextView view = new TextView(this);
-        view.setText(text);
-        view.setTextSize(size);
-        view.setTextColor(android.graphics.Color.parseColor(color));
-        return view;
-    }
-
-    private TextView panelButton(String text) {
-        TextView view = panelText(text, 11, "#BFC1C4");
-        view.setGravity(Gravity.CENTER);
-        view.setBackgroundColor(android.graphics.Color.rgb(5, 6, 7));
-        return view;
-    }
-
-    private void cancelOptionPanel() {
+    void cancelOptionPanel() {
         restoringOptionPanel = true;
         if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
             if (!activePanelOriginal.equals(activePanelSelected)) activePanelResult.accept(activePanelOriginal);
@@ -1434,7 +1305,7 @@ public final class MainActivity extends Activity {
         closeOptionPanel();
     }
 
-    private void closeOptionPanel() {
+    void closeOptionPanel() {
         LinearLayout workspace = findViewById(R.id.right_workspace);
         ScrollView settings = findViewById(R.id.settings_panel);
         if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
@@ -1780,7 +1651,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private int dp(float value) {
+    int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
