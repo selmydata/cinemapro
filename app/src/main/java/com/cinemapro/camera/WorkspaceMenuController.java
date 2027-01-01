@@ -53,10 +53,12 @@ final class WorkspaceMenuController {
 
     private FrameLayout createOverlay(String title, boolean showBack, int page) {
         FrameLayout overlay = new FrameLayout(activity);
+        overlay.setTag("workspace-menu-overlay");
         overlay.setClickable(true);
         overlay.setFocusableInTouchMode(true);
 
         View dimLayer = new View(activity);
+        dimLayer.setTag("workspace-menu-dismiss-surface");
         dimLayer.setBackgroundColor(Color.argb(128, 0, 0, 0));
         dimLayer.setContentDescription("Dismiss menu");
         dimLayer.setOnClickListener(view -> host.dismissMenu());
@@ -65,6 +67,7 @@ final class WorkspaceMenuController {
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
         SwipeDismissLayout panel = new SwipeDismissLayout(activity, host::dismissMenu);
+        panel.setTag("workspace-menu-panel");
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(PANEL_BACKGROUND);
         panel.setPadding(host.dp(4), host.dp(2), host.dp(4), host.dp(4));
@@ -84,6 +87,7 @@ final class WorkspaceMenuController {
         }
 
         TextView heading = text(title, 14f, PRIMARY_TEXT);
+        heading.setTag("workspace-menu-title");
         heading.setSingleLine(true);
         heading.setLetterSpacing(0.025f);
         header.addView(heading, new LinearLayout.LayoutParams(
@@ -181,6 +185,7 @@ final class WorkspaceMenuController {
 
     private void addAction(LinearLayout rows, String label, String value, String action) {
         LinearLayout row = createRow(label, value, 40, "›".equals(value));
+        row.setTag("menu_action_" + action);
         row.setOnClickListener(view -> host.onMenuAction(action));
         rows.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, host.dp(40)));
@@ -189,6 +194,7 @@ final class WorkspaceMenuController {
     private void addToggle(LinearLayout rows, String label, String key) {
         boolean enabled = isEnabled(key);
         LinearLayout row = createRow(label, enabled ? "On" : "Off", 48, false);
+        row.setTag("menu_toggle_" + key);
         TextView value = (TextView) row.getChildAt(1);
         value.setTextColor(enabled ? ACCENT : SECONDARY_TEXT);
         row.setOnClickListener(view -> {

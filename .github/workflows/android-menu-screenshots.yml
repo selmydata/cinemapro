@@ -1,0 +1,292 @@
+name: Android menu screenshot CI
+
+on:
+  push:
+    branches:
+      - main
+      - ui/sony-menu-revamp
+      - feature/full-sensor-framing
+    paths:
+      - '.github/workflows/android-menu-screenshots.yml'
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+  pull_request:
+    branches:
+      - main
+      - ui/sony-menu-revamp
+    paths:
+      - '.github/workflows/android-menu-screenshots.yml'
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cinemapro-menu-screenshots-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  menu-screenshots:
+    name: API 30 menu interaction screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    env:
+      ANDROID_SERIAL: emulator-5554
+      AVD_NAME: cinemapro-menu-api30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Enable and verify KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::This runner does not expose /dev/kvm; refusing an unaccelerated emulator."
+            exit 1
+          fi
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+
+      - name: Install Android SDK and API 30 system image
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::Could not locate sdkmanager under $SDK_ROOT."
+            exit 1
+          fi
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          set -o pipefail
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+            "platform-tools" \
+            "emulator" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "system-images;android-30;google_apis;x86_64"
+
+          {
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+            echo "ANDROID_AVD_HOME=$HOME/.android/avd"
+          } >> "$GITHUB_ENV"
+          {
+            echo "$SDK_ROOT/platform-tools"
+            echo "$SDK_ROOT/emulator"
+            echo "$SDK_ROOT/build-tools/35.0.0"
+            echo "$(dirname "$SDKMANAGER")"
+          } >> "$GITHUB_PATH"
+
+      - name: Restore Gradle cache and install Gradle 8.9
+        uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3
+        with:
+          gradle-version: '8.9'
+          cache-read-only: false
+
+      - name: Build debug APK and instrumentation test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace --max-workers=2 \
+            -PversionCode="$GITHUB_RUN_NUMBER" \
+            :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" \
+            | grep -F "package: name='com.cinemasel.pro.nightly'"
+
+      - name: Create clean API 30 Pixel 2 virtual device
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AVDMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name avdmanager -print | sort -V | tail -n 1)"
+          if [[ -z "$AVDMANAGER" || ! -x "$AVDMANAGER" ]]; then
+            echo "::error::Could not locate avdmanager under $SDK_ROOT."
+            exit 1
+          fi
+
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --force \
+            --name "$AVD_NAME" \
+            --package "system-images;android-30;google_apis;x86_64" \
+            --device "pixel_2"
+
+          AVD_CONFIG="$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
+          test -s "$AVD_CONFIG"
+          cat >> "$AVD_CONFIG" <<'AVD_CONFIG_EOF'
+          hw.cpu.ncore=2
+          hw.ramSize=2048M
+          hw.heapSize=512M
+          AVD_CONFIG_EOF
+
+      - name: Start emulator and wait for a complete boot
+        id: emulator_boot
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SERIAL="$ANDROID_SERIAL"
+          EMULATOR_LOG="$RUNNER_TEMP/cinemapro-menu-emulator.log"
+          : > "$EMULATOR_LOG"
+
+          adb start-server
+          nohup "$SDK_ROOT/emulator/emulator" \
+            -avd "$AVD_NAME" \
+            -port 5554 \
+            -no-window \
+            -gpu swiftshader_indirect \
+            -no-snapshot \
+            -noaudio \
+            -no-boot-anim \
+            -accel on \
+            -camera-back emulated \
+            -camera-front emulated \
+            > "$EMULATOR_LOG" 2>&1 < /dev/null &
+
+          BOOT_DEADLINE=$((SECONDS + 480))
+          LAST_REPORT=$SECONDS
+          BOOT_COMPLETE=""
+          DEVICE_STATE=""
+          while (( SECONDS < BOOT_DEADLINE )); do
+            DEVICE_STATE="$(timeout 8s adb -s "$SERIAL" get-state 2>/dev/null || true)"
+            if [[ "$DEVICE_STATE" == "device" ]]; then
+              BOOT_COMPLETE="$(timeout 8s adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r[:space:]' || true)"
+              if [[ "$BOOT_COMPLETE" == "1" ]]; then
+                PACKAGE_MANAGER="$(timeout 15s adb -s "$SERIAL" shell pm path android 2>/dev/null || true)"
+                if [[ "$PACKAGE_MANAGER" == package:* ]]; then
+                  echo "Android boot completed and Package Manager is responding."
+                  adb devices -l
+                  exit 0
+                fi
+              fi
+            fi
+
+            if (( SECONDS - LAST_REPORT >= 30 )); then
+              echo "Emulator booting (adb_state=${DEVICE_STATE:-unavailable}, sys.boot_completed=${BOOT_COMPLETE:-unavailable})."
+              adb devices -l || true
+              LAST_REPORT=$SECONDS
+            fi
+            sleep 5
+          done
+
+          echo "::error::Emulator did not finish booting within 480 seconds."
+          adb devices -l || true
+          timeout 10s adb -s "$SERIAL" shell getprop sys.boot_completed || true
+          timeout 15s adb -s "$SERIAL" logcat -d -t 800 || true
+          tail -n 250 "$EMULATOR_LOG" || true
+          ps -ef | grep -E '[e]mulator|[q]emu-system' || true
+          exit 1
+
+      - name: Configure 1600x720 landscape test display
+        if: ${{ always() && steps.emulator_boot.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 15s adb -s "$ANDROID_SERIAL" shell wm size 720x1600
+          timeout 15s adb -s "$ANDROID_SERIAL" shell wm density 320
+          timeout 15s adb -s "$ANDROID_SERIAL" shell settings put system font_scale 1.0
+          timeout 15s adb -s "$ANDROID_SERIAL" shell settings put system accelerometer_rotation 0
+          timeout 15s adb -s "$ANDROID_SERIAL" shell settings put system user_rotation 1
+          echo "Landscape test viewport configured."
+
+      - name: Run menu screenshot instrumentation
+        if: ${{ always() && steps.emulator_boot.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 18
+        env:
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -euo pipefail
+          test "$(timeout 10s adb -s "$ANDROID_SERIAL" get-state)" = "device"
+          timeout --signal=TERM --kill-after=30s 15m \
+            gradle --no-daemon --stacktrace --max-workers=2 \
+            -PversionCode="$GITHUB_RUN_NUMBER" \
+            :app:connectedDebugAndroidTest
+
+      - name: Collect menu screenshots
+        if: ${{ always() && steps.emulator_boot.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT_DIR="$GITHUB_WORKSPACE/ci-ui-screenshots"
+          mkdir -p "$OUTPUT_DIR"
+
+          timeout 20s adb -s "$ANDROID_SERIAL" shell ls -la /sdcard/Pictures/CinemaPro-CI || true
+          timeout 90s adb -s "$ANDROID_SERIAL" pull \
+            /sdcard/Pictures/CinemaPro-CI/. "$OUTPUT_DIR/" || true
+          timeout 30s adb -s "$ANDROID_SERIAL" pull \
+            /sdcard/Download/CinemaPro-CI/index.tsv "$OUTPUT_DIR/index.tsv" || true
+
+          SCREENSHOT_COUNT="$(find "$OUTPUT_DIR" -type f -name '*.png' | wc -l | tr -d ' ')"
+          echo "Retrieved $SCREENSHOT_COUNT UI screenshots."
+          find "$OUTPUT_DIR" -maxdepth 1 -type f -printf '%f\n' || true
+          if [[ "$SCREENSHOT_COUNT" -lt 7 ]]; then
+            echo "::error::Expected at least seven menu interaction screenshots."
+            exit 1
+          fi
+          test -s "$OUTPUT_DIR/index.tsv"
+          cat "$OUTPUT_DIR/index.tsv"
+
+      - name: Upload menu screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cinemapro-menu-screenshots-${{ github.sha }}
+          path: ci-ui-screenshots/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Collect emulator and instrumentation diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          OUTPUT_DIR="$GITHUB_WORKSPACE/ci-emulator-diagnostics"
+          mkdir -p "$OUTPUT_DIR"
+          if [[ -f "$RUNNER_TEMP/cinemapro-menu-emulator.log" ]]; then
+            cp "$RUNNER_TEMP/cinemapro-menu-emulator.log" "$OUTPUT_DIR/emulator.log"
+          fi
+          adb devices -l > "$OUTPUT_DIR/adb-devices.txt" 2>&1
+          if timeout 8s adb -s "$ANDROID_SERIAL" get-state >/dev/null 2>&1; then
+            timeout 15s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime -t 2000 \
+              > "$OUTPUT_DIR/logcat.txt" 2>&1
+          fi
+          cp -R app/build/reports/androidTests "$OUTPUT_DIR/" 2>/dev/null || true
+          cp -R app/build/outputs/androidTest-results "$OUTPUT_DIR/" 2>/dev/null || true
+          find "$OUTPUT_DIR" -maxdepth 3 -type f -print
+          
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cinemapro-emulator-diagnostics-${{ github.sha }}
+          path: ci-emulator-diagnostics/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop emulator
+        if: always()
+        shell: bash
+        run: adb -s "$ANDROID_SERIAL" emu kill || true
