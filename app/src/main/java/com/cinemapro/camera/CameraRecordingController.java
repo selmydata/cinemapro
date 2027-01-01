@@ -31,6 +31,7 @@ final class CameraRecordingController {
         CameraCaptureSession recordingSession();
         void setRecordingSession(CameraCaptureSession session);
         void setRecordingRequest(CaptureRequest.Builder request);
+        void onRecordingSessionConfigureFailed();
         Surface recordingPreviewSurface();
         Surface recordingImageSurface();
         Size recordingSelectedSize();
@@ -168,6 +169,8 @@ final class CameraRecordingController {
                 }
 
                 @Override public void onConfigureFailed(CameraCaptureSession failed) {
+                    failed.close();
+                    host.onRecordingSessionConfigureFailed();
                     failRecording(context.getString(R.string.recording_session_config_failed));
                 }
             }, null);

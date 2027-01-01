@@ -76,6 +76,11 @@ final class CameraControllerEngine {
         if (previewController.isBufferReady()) previewController.startPreview();
     }
 
+    void onRecordingSessionConfigureFailed() {
+        if (state.selectedSize == null || !previewController.isFullSensorPreviewActive()) return;
+        previewController.configurePreviewBufferSize(state.selectedSize, false);
+    }
+
     boolean isFullSensorPreviewActive() {
         return previewController.isFullSensorPreviewActive();
     }
