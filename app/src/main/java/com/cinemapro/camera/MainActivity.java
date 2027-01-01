@@ -2,7 +2,6 @@ package com.cinemapro.camera;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.TextView;
 
 /** Android entry point; camera behavior is owned by focused controllers. */
@@ -39,9 +38,8 @@ public final class MainActivity extends Activity {
         lifecycleController = new CameraActivityLifecycleController(this, permissions,
                 cameraSessionController, recordingUi, mediaWorkspace);
 
-        cameraHost.attach(videoModes, exposure, cameraSessionController, readouts,
-                recordingUi, cameraReady, permissions, mediaWorkspace, controlsPanel,
-                workspacePanels, previewLayout);
+        cameraHost.attach(videoModes, exposure, recordingUi, cameraReady,
+                permissions, mediaWorkspace, controlsPanel, workspacePanels, previewLayout);
 
         controlsPanel.bind();
         controlsPanel.refresh();
