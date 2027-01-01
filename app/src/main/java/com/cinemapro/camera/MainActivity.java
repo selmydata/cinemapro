@@ -6,12 +6,9 @@ import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.content.pm.PackageManager;
-import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.Build;
-import android.util.Range;
-import android.util.Size;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.HorizontalScrollView;
@@ -20,11 +17,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
 public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
@@ -209,7 +204,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                 preview, videoModeController.getSelectedAspectRatio());
     }
 
-    private void showNotSupported(String control) {
+    @Override public void showNotSupported(String control) {
         new AlertDialog.Builder(this)
                 .setMessage(getString(R.string.control_not_supported, control))
                 .setPositiveButton(android.R.string.ok, null)
@@ -272,8 +267,8 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
         activePanelOriginal = original;
         activePanelSelected = original;
-        activePanelIso = iso;
-        activePanelShutter = shutter;
+        activePanelIso = exposureControlController.iso();
+        activePanelShutter = exposureControlController.shutter();
         activePanelResult = result;
         settings.setVisibility(View.GONE);
         activeOptionPanel = optionPanelController.create(title, choices, details, original, result);
@@ -282,20 +277,15 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     @Override public String currentPanelChoice(String title, String[] choices, String fallback) {
-        String current;
-        if ("RESOLUTION".equals(title) && selectedSize != null) {
-            current = CameraController.formatResolutionLabel(selectedSize) + "  ·  "
-                    + CameraController.formatSize(selectedSize);
-        } else if ("FRAME RATE".equals(title)) {
-            current = parseFps() + " FPS";
-        } else if ("LENS DISCOVERY".equals(title)) {
-            current = lens;
-        } else if ("AUDIO RECORDING".equals(title)) {
-            current = audioEnabled ? "MICROPHONE ON" : "MICROPHONE OFF";
-        } else {
-            current = currentControlValue(title);
+        if ("RESOLUTION".equals(title) || "FRAME RATE".equals(title)
+                || "LENS DISCOVERY".equals(title)) {
+            return videoModeController.currentPanelChoice(title, choices, fallback);
         }
-        return indexOf(choices, current) >= 0 ? current : fallback;
+        String current = "AUDIO RECORDING".equals(title)
+                ? (audioEnabled ? "MICROPHONE ON" : "MICROPHONE OFF")
+                : currentControlValue(title);
+        for (String choice : choices) if (choice.equals(current)) return current;
+        return fallback;
     }
 
     @Override public String panelChoiceDescription(String title, String choice) {
@@ -312,10 +302,9 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         restoringOptionPanel = true;
         if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
             if (!activePanelOriginal.equals(activePanelSelected)) activePanelResult.accept(activePanelOriginal);
-            if (!iso.equals(activePanelIso) || !shutter.equals(activePanelShutter)) {
-                iso = activePanelIso;
-                shutter = activePanelShutter;
-                applyExposureControls();
+            if (!exposureControlController.iso().equals(activePanelIso)
+                    || !exposureControlController.shutter().equals(activePanelShutter)) {
+                exposureControlController.restoreExposureSelection(activePanelIso, activePanelShutter);
             }
         }
         restoringOptionPanel = false;
@@ -347,7 +336,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         else super.onBackPressed();
     }
 
-    private void unsupported(String feature) {
+    @Override public void unsupported(String feature) {
         status.setText("UNSUPPORTED");
         Toast.makeText(this, feature + " is not supported by this camera.",
                 Toast.LENGTH_LONG).show();
@@ -467,6 +456,52 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     }
 
+    @Override public Activity activity() { return this; }
+
+    @Override public SharedPreferences preferences() { return preferences; }
+
+    @Override public boolean recording() { return recording; }
+
+    @Override public int frameRate() { return videoModeController.parseFrameRate(); }
+
+    @Override public void showExposureOptions(String title, String[] choices, String[] details,
+            String original, java.util.function.Consumer<String> result) {
+        showOptionPanel(title, choices, details, original, result);
+    }
+
+    @Override public void setExposureStatus(String value) {
+        if (status != null) status.setText(value);
+    }
+
+    @Override public void showVideoOptionPanel(String title, String[] choices, String[] details,
+            String original, java.util.function.Consumer<String> result) {
+        showOptionPanel(title, choices, details, original, result);
+    }
+
+    @Override public void adjustVideoPreviewBounds() {
+        adjustPreviewBounds();
+    }
+
+    @Override public void onVideoFrameRateChanged() {
+        exposureControlController.adaptManualShutterForFrameRate();
+    }
+
+    @Override public void setVideoModeStatus(String message) {
+        if (status != null) status.setText(message);
+    }
+
+    @Override public void showVideoModeToast(String message, int duration) {
+        Toast.makeText(this, message, duration).show();
+    }
+
+    @Override public void showVideoModeUnsupported(String feature) {
+        unsupported(feature);
+    }
+
+    @Override public boolean isRestoringOptionPanel() {
+        return restoringOptionPanel;
+    }
+
     @Override public SurfaceView previewView() { return preview; }
 
     @Override public boolean isPreviewSurfaceReady() { return previewSurfaceReady; }
@@ -494,15 +529,18 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     @Override public String preferredCameraId() {
-        return preferences.getString(PREF_CAMERA_ID, null);
+        return videoModeController.getPreferredCameraId();
     }
 
     @Override public CameraController camera() { return camera; }
 
-    @Override public void setCamera(CameraController value) { camera = value; }
+    @Override public void setCamera(CameraController value) {
+        camera = value;
+        videoModeController.setCamera(value);
+    }
 
     @Override public boolean isCameraReady() {
-        return camera != null && selectedSize != null;
+        return camera != null && videoModeController.getSelectedSize() != null;
     }
 
     @Override public boolean isAudioEnabled() { return audioEnabled; }
@@ -531,7 +569,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     @Override public void onPreviewSurfaceDestroyed() {
-        initializedCameraMode = false;
         recording = false;
         updateRecordButton();
     }
@@ -549,7 +586,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     @Override protected void onPause() {
         cameraReadoutController.stopTicker();
         cameraSessionController.close();
-        initializedCameraMode = false;
         recording = false;
         updateRecordButton();
         super.onPause();
