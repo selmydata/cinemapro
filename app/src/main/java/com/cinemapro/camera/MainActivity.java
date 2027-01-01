@@ -62,6 +62,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private OptionPanelController optionPanelController;
     private ProjectSettingsPanel projectSettingsPanel;
     private ClipGalleryController clipGalleryController;
+    private PreviewLayoutController previewLayoutController;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -116,6 +117,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         optionPanelController = new OptionPanelController(this, this);
         projectSettingsPanel = new ProjectSettingsPanel(this, optionPanelController, this);
         clipGalleryController = new ClipGalleryController(this, this);
+        previewLayoutController = new PreviewLayoutController(this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -551,27 +553,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void adjustPreviewBounds() {
-        if (selectedSize == null) return;
-        FrameLayout container = findViewById(R.id.viewfinder_container);
-        if (container == null || preview == null) return;
-
-        int availableWidth = container.getWidth()
-                - container.getPaddingLeft() - container.getPaddingRight();
-        int availableHeight = container.getHeight()
-                - container.getPaddingTop() - container.getPaddingBottom();
-        if (availableWidth <= 0 || availableHeight <= 0) return;
-
-        double sourceRatio = (double) selectedSize.getWidth() / selectedSize.getHeight();
-        int previewWidth = availableWidth;
-        int previewHeight = (int) Math.round(previewWidth / sourceRatio);
-        if (previewHeight > availableHeight) {
-            previewHeight = availableHeight;
-            previewWidth = (int) Math.round(previewHeight * sourceRatio);
-        }
-
-        preview.setLayoutParams(new FrameLayout.LayoutParams(
-                previewWidth, previewHeight, Gravity.CENTER));
-        updateAspectFraming(previewWidth, previewHeight);
+        previewLayoutController.adjustPreviewBounds(selectedSize, preview, getSelectedAspectRatio());
     }
 
     private double getSelectedAspectRatio() {
@@ -586,43 +568,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             return selectedSize == null ? 16d / 9d
                     : (double) selectedSize.getWidth() / selectedSize.getHeight();
         }
-    }
-
-    private void updateAspectFraming(int previewWidth, int previewHeight) {
-        View guides = findViewById(R.id.frame_lines);
-        View top = findViewById(R.id.aspect_mask_top);
-        View bottom = findViewById(R.id.aspect_mask_bottom);
-        View left = findViewById(R.id.aspect_mask_left);
-        View right = findViewById(R.id.aspect_mask_right);
-        if (guides == null || top == null || bottom == null || left == null || right == null) return;
-
-        double sourceRatio = (double) previewWidth / previewHeight;
-        double targetRatio = getSelectedAspectRatio();
-        int frameWidth = previewWidth;
-        int frameHeight = previewHeight;
-        if (targetRatio > sourceRatio) {
-            frameHeight = Math.max(1, (int) Math.round(previewWidth / targetRatio));
-        } else if (targetRatio < sourceRatio) {
-            frameWidth = Math.max(1, (int) Math.round(previewHeight * targetRatio));
-        }
-
-        guides.setLayoutParams(new FrameLayout.LayoutParams(frameWidth, frameHeight, Gravity.CENTER));
-        int horizontalInset = Math.max(0, (previewWidth - frameWidth) / 2);
-        int verticalInset = Math.max(0, (previewHeight - frameHeight) / 2);
-
-        setAspectMask(top, previewWidth, verticalInset, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        setAspectMask(bottom, previewWidth, verticalInset, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        setAspectMask(left, horizontalInset, previewHeight, Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        setAspectMask(right, horizontalInset, previewHeight, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-    }
-
-    private void setAspectMask(View mask, int width, int height, int gravity) {
-        if (width <= 0 || height <= 0) {
-            mask.setVisibility(View.GONE);
-            return;
-        }
-        mask.setLayoutParams(new FrameLayout.LayoutParams(width, height, gravity));
-        mask.setVisibility(View.VISIBLE);
     }
 
     private void chooseAspectRatio() {
