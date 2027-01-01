@@ -15,7 +15,7 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements WorkspacePanelController.Host, MediaWorkspaceController.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
+public final class MainActivity extends Activity implements WorkspacePanelController.Host, MediaWorkspaceController.Host, CameraReadyCoordinator.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -31,6 +31,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     private PreviewLayoutController previewLayoutController;
     private CameraReadoutController cameraReadoutController;
     private RecordingUiController recordingUiController;
+    private CameraReadyCoordinator cameraReadyCoordinator;
     private VideoModeController videoModeController;
     private ExposureControlController exposureControlController;
     private SurfaceView preview;
@@ -60,6 +61,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         status = findViewById(R.id.status_text);
         recordingUiController = new RecordingUiController(this, cameraReadoutController,
                 mediaWorkspaceController, videoModeController);
+        cameraReadyCoordinator = new CameraReadyCoordinator(videoModeController,
+                exposureControlController, cameraSessionController, this);
         ((TextView) findViewById(R.id.project_title)).setText(
                 preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
@@ -83,6 +86,14 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     @Override public void refresh() {
         controlsPanelController.refresh();
     }
+    @Override public void setCameraReadyStatus() {
+        status.setText("CAMERA READY");
+    }
+
+    @Override public void updateCameraReadouts() {
+        recordingUiController.updateReadouts();
+    }
+
     @Override public void onReadoutTick() {
         recordingUiController.updateReadouts();
     }
@@ -92,21 +103,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public void onCameraSessionReady() {
-        if (videoModeController.restoreDeferredLensIfNeeded()) return;
-        status.setText("CAMERA READY");
-        videoModeController.configureInitialVideoModeIfNeeded();
-        videoModeController.syncFromCamera();
-        adjustPreviewBounds();
-        exposureControlController.applyExposureControls();
-        exposureControlController.applyWhiteBalance();
-        videoModeController.applyLook();
-        exposureControlController.applyFocusControl();
-        exposureControlController.applyExposureCompensation();
-        exposureControlController.applyAeLock();
-        recordingUiController.updateReadouts();
-        cameraSessionController.startPendingRecordingIfReady();
+        cameraReadyCoordinator.onCameraSessionReady();
     }
-
     @Override public void onCameraSessionError(String message) {
         recordingUiController.onCameraSessionError(message);
     }
@@ -127,7 +125,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         recordingUiController.onImageCaptureError(message);
     }
 
-    private void adjustPreviewBounds() {
+    @Override public void adjustPreviewBounds() {
         previewLayoutController.adjustPreviewBounds(videoModeController.getSelectedSize(),
                 preview, videoModeController.getSelectedAspectRatio());
     }
