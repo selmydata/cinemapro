@@ -10,7 +10,7 @@ import android.widget.TextView;
 import java.util.function.Consumer;
 
 /** Coordinates temporary workspace panels, selection rollback, and project-menu navigation. */
-final class WorkspacePanelController implements OptionPanelController.Host, ProjectSettingsPanel.Host {
+final class WorkspacePanelController implements OptionPanelController.Host, ProjectSettingsPanel.Host, WorkspaceMenuController.Host {
     interface Host {
         Activity activity();
         int dp(float value);
@@ -27,12 +27,18 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
         void setAudioRecordingEnabled(boolean enabled);
         void showClips();
         void toggleFrameLines();
+        String frameLineValue();
+        boolean menuToggleEnabled(String key);
+        void setMenuToggleEnabled(String key, boolean enabled);
+        void chooseFrameLines();
+        void calibrateLevel();
     }
 
     private final Activity activity;
     private final Host host;
     private final OptionPanelController optionPanelController;
     private final ProjectSettingsPanel projectSettingsPanel;
+    private final WorkspaceMenuController menuController;
 
     private LinearLayout activeOptionPanel;
     private String activePanelOriginal;
@@ -47,6 +53,7 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
         activity = host.activity();
         optionPanelController = new OptionPanelController(activity, this);
         projectSettingsPanel = new ProjectSettingsPanel(activity, optionPanelController, this);
+        menuController = new WorkspaceMenuController(activity, this);
     }
 
     void showOptionPanel(String title, String[] choices, String original, Consumer<String> result) {
@@ -71,23 +78,87 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     }
 
     void showMenu() {
-        String[] choices = new String[]{
-                "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
-        };
-        String[] details = new String[]{
-                "Rename the active recording project",
-                "Browse captured video clips and frame grabs",
-                "Show or hide the viewfinder composition guides",
-                host.isAudioRecordingEnabled()
-                        ? "Microphone input is enabled" : "Microphone input is disabled"
-        };
-        showOptionPanel("PROJECT MENU", choices, details, "", value -> {
-            closeOptionPanel();
-            if ("PROJECT SETTINGS".equals(value)) showProject();
-            else if ("CINEMA LIBRARY".equals(value)) host.showClips();
-            else if ("FRAME LINES".equals(value)) host.toggleFrameLines();
-            else if ("AUDIO RECORDING".equals(value)) showAudioSettings();
-        });
+        showCustomPanel(menuController.createMenu());
+    }
+
+    private void showExperimental() {
+        showCustomPanel(menuController.createExperimental());
+    }
+
+    private void showTutorial() {
+        showCustomPanel(menuController.createTutorial());
+    }
+
+    private void showCustomPanel(LinearLayout panel) {
+        LinearLayout workspace = activity.findViewById(R.id.right_workspace);
+        ScrollView settings = activity.findViewById(R.id.settings_panel);
+        LinearLayout actions = activity.findViewById(R.id.capture_actions);
+        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
+        activeOptionPanel = panel;
+        activePanelOriginal = null;
+        activePanelSelected = null;
+        activePanelIso = null;
+        activePanelShutter = null;
+        activePanelResult = null;
+        settings.setVisibility(View.GONE);
+        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
+                new LinearLayout.LayoutParams(-1, 0, 3.15f));
+    }
+
+    @Override public String projectName() {
+        return host.projectName();
+    }
+
+    @Override public String frameLineValue() {
+        return host.frameLineValue();
+    }
+
+    @Override public boolean isAudioRecordingEnabled() {
+        return host.isAudioRecordingEnabled();
+    }
+
+    @Override public boolean isToggleEnabled(String key) {
+        return host.menuToggleEnabled(key);
+    }
+
+    @Override public void setToggleEnabled(String key, boolean enabled) {
+        if ("audio_recording".equals(key)) host.setAudioRecordingEnabled(enabled);
+        else host.setMenuToggleEnabled(key, enabled);
+    }
+
+    @Override public void onMenuAction(String action) {
+        switch (action) {
+            case "open_project":
+                closeOptionPanel();
+                showProject();
+                break;
+            case "cinema_library":
+                closeOptionPanel();
+                host.showClips();
+                break;
+            case "frame_lines":
+                host.chooseFrameLines();
+                break;
+            case "level_calibration":
+                host.calibrateLevel();
+                break;
+            case "tutorial":
+                showTutorial();
+                break;
+            case "experimental":
+                showExperimental();
+                break;
+            default:
+                break;
+        }
+    }
+
+    @Override public void dismissMenu() {
+        cancelOptionPanel();
+    }
+
+    @Override public void returnToMenu() {
+        showMenu();
     }
 
     void showProject() {
