@@ -6,11 +6,14 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
+import android.app.Activity;
+import android.app.Application;
 import android.content.ContentValues;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.MediaStore;
@@ -37,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(AndroidJUnit4.class)
 public final class WorkspaceMenuScreenshotTest {
@@ -53,22 +57,27 @@ public final class WorkspaceMenuScreenshotTest {
         android.app.Instrumentation instrumentation =
                 InstrumentationRegistry.getInstrumentation();
         ScreenshotCollector screenshots = new ScreenshotCollector(instrumentation);
+        Application application = (Application) instrumentation.getTargetContext()
+                .getApplicationContext();
+        ActivityReference activityReference = new ActivityReference();
+        application.registerActivityLifecycleCallbacks(activityReference);
 
         try (ActivityScenario<MainActivity> scenario =
                      ActivityScenario.launch(MainActivity.class)) {
+            MainActivity activity = activityReference.await();
             SystemClock.sleep(150L);
             screenshots.capture("00-camera-workspace");
             Log.i(TAG, "Captured initial workspace");
 
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View button = activity.findViewById(R.id.menu_button);
                 assertNotNull("Menu button is missing", button);
                 assertTrue("Menu button did not accept a click", button.performClick());
             });
-            awaitMenu(scenario, "Menu");
+            awaitMenu(activity, instrumentation, "Menu");
             Log.i(TAG, "Global menu opened");
 
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View overlay = menuOverlay(activity);
                 assertNotNull("Global menu overlay was not created", overlay);
                 View panel = overlay.findViewWithTag("workspace-menu-panel");
@@ -82,6 +91,8 @@ public final class WorkspaceMenuScreenshotTest {
                                 * activity.getResources().getDisplayMetrics().density)));
                 assertEquals("Menu should use the Sony 228dp panel width",
                         expectedWidth, panel.getWidth());
+                assertEquals("Global menu panel should cover the full app height",
+                        overlay.getHeight(), panel.getHeight());
 
                 assertRow(overlay, "menu_action_open_project", "Open project");
                 assertRow(overlay, "menu_action_cinema_library", "Cinema Library");
@@ -99,7 +110,7 @@ public final class WorkspaceMenuScreenshotTest {
             screenshots.capture("01-global-menu");
             Log.i(TAG, "Captured global menu");
 
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View row = requiredTag(menuOverlay(activity), "menu_toggle_grid_lines");
                 TextView value = valueView(row);
                 assertEquals("Off", value.getText().toString());
@@ -109,14 +120,14 @@ public final class WorkspaceMenuScreenshotTest {
             screenshots.capture("02-menu-grid-lines-on");
             Log.i(TAG, "Captured grid-line toggle");
 
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View experimental = requiredTag(menuOverlay(activity),
                         "menu_action_experimental");
                 assertTrue("Experimental row did not accept a click",
                         experimental.performClick());
             });
-            awaitMenu(scenario, "Experimental");
-            scenario.onActivity(activity -> {
+            awaitMenu(activity, instrumentation, "Experimental");
+            instrumentation.runOnMainSync(() -> {
                 View overlay = menuOverlay(activity);
                 assertRow(overlay, "menu_toggle_full_sensor_framing",
                         "Full sensor framing");
@@ -124,7 +135,7 @@ public final class WorkspaceMenuScreenshotTest {
             screenshots.capture("03-experimental-menu");
             Log.i(TAG, "Captured Experimental page");
 
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View row = requiredTag(menuOverlay(activity),
                         "menu_toggle_full_sensor_framing");
                 TextView value = valueView(row);
@@ -137,25 +148,25 @@ public final class WorkspaceMenuScreenshotTest {
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             SystemClock.sleep(120L);
-            awaitMenu(scenario, "Menu");
+            awaitMenu(activity, instrumentation, "Menu");
             screenshots.capture("05-back-to-main-menu");
             Log.i(TAG, "Captured back navigation");
 
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View tutorial = requiredTag(menuOverlay(activity), "menu_action_tutorial");
                 assertTrue("Tutorial row did not accept a click", tutorial.performClick());
             });
-            awaitMenu(scenario, "Tutorial");
+            awaitMenu(activity, instrumentation, "Tutorial");
             screenshots.capture("06-tutorial-page");
             Log.i(TAG, "Captured Tutorial page");
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             SystemClock.sleep(120L);
-            awaitMenu(scenario, "Menu");
+            awaitMenu(activity, instrumentation, "Menu");
             screenshots.capture("07-tutorial-back-to-menu");
             Log.i(TAG, "Captured Tutorial back navigation");
 
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View overlay = menuOverlay(activity);
                 assertNotNull(overlay);
                 View outside = overlay.findViewWithTag("workspace-menu-dismiss-surface");
@@ -168,17 +179,19 @@ public final class WorkspaceMenuScreenshotTest {
             screenshots.capture("08-menu-dismissed");
             Log.i(TAG, "Captured dismissed menu");
         } finally {
+            application.unregisterActivityLifecycleCallbacks(activityReference);
             screenshots.finish();
             Log.i(TAG, "Published all screenshots and index");
         }
     }
 
-    private static void awaitMenu(ActivityScenario<MainActivity> scenario, String title)
-            throws Exception {
+    private static void awaitMenu(MainActivity activity,
+                                  android.app.Instrumentation instrumentation,
+                                  String title) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 5000L;
         AtomicBoolean ready = new AtomicBoolean(false);
         while (SystemClock.elapsedRealtime() < deadline && !ready.get()) {
-            scenario.onActivity(activity -> {
+            instrumentation.runOnMainSync(() -> {
                 View overlay = menuOverlay(activity);
                 View heading = overlay == null ? null
                         : overlay.findViewWithTag("workspace-menu-title");
@@ -191,6 +204,38 @@ public final class WorkspaceMenuScreenshotTest {
             if (!ready.get()) Thread.sleep(100L);
         }
         assertTrue("Menu page did not become visible: " + title, ready.get());
+    }
+
+    private static final class ActivityReference
+            implements Application.ActivityLifecycleCallbacks {
+        private final AtomicReference<MainActivity> current = new AtomicReference<>();
+
+        MainActivity await() throws Exception {
+            long deadline = SystemClock.elapsedRealtime() + 10000L;
+            while (SystemClock.elapsedRealtime() < deadline) {
+                MainActivity activity = current.get();
+                if (activity != null && !activity.isFinishing()) return activity;
+                Thread.sleep(50L);
+            }
+            throw new AssertionError("MainActivity did not reach its lifecycle callback");
+        }
+
+        private void remember(Activity activity) {
+            if (activity instanceof MainActivity) current.set((MainActivity) activity);
+        }
+
+        @Override public void onActivityCreated(Activity activity, Bundle state) {
+            remember(activity);
+        }
+        @Override public void onActivityStarted(Activity activity) { remember(activity); }
+        @Override public void onActivityResumed(Activity activity) { remember(activity); }
+        @Override public void onActivityPaused(Activity activity) { }
+        @Override public void onActivityStopped(Activity activity) { }
+        @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
+        @Override public void onActivityDestroyed(Activity activity) {
+            MainActivity existing = current.get();
+            if (existing == activity) current.compareAndSet(existing, null);
+        }
     }
 
     private static View menuOverlay(MainActivity activity) {
