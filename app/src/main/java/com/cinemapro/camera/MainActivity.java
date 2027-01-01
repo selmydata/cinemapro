@@ -44,7 +44,7 @@ import java.text.SimpleDateFormat;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host {
+public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -58,6 +58,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
     private CameraController camera;
+    private CameraSessionController cameraSessionController;
     private CinemaMediaRepository mediaRepository;
     private ControlTileController controls;
     private OptionPanelController optionPanelController;
@@ -113,6 +114,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
         preview = findViewById(R.id.camera_preview);
+        cameraSessionController = new CameraSessionController(this, this);
         status = findViewById(R.id.status_text);
         ((TextView) findViewById(R.id.project_title)).setText(
                 preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
@@ -137,27 +139,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         findViewById(R.id.record_button).setOnClickListener(v -> toggleRecording());
         findViewById(R.id.grab_button).setOnClickListener(v -> captureFrame());
 
-        preview.getHolder().addCallback(new SurfaceHolder.Callback() {
-            @Override public void surfaceCreated(SurfaceHolder holder) {
-                previewSurfaceReady = true;
-                openIfReady();
-            }
-            @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-                if (camera != null) {
-                    camera.onPreviewSurfaceChanged(width, height);
-                }
-            }
-            @Override public void surfaceDestroyed(SurfaceHolder holder) {
-                previewSurfaceReady = false;
-                if (camera != null) {
-                    camera.close();
-                    camera = null;
-                }
-                initializedCameraMode = false;
-                recording = false;
-                updateRecordButton();
-            }
-        });
+        cameraSessionController.bindPreviewSurface();
 
         audioEnabled = preferences.getBoolean(PREF_AUDIO_ENABLED, true);
         requestStartupPermissions();
@@ -245,125 +227,102 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void openIfReady() {
-        if (!previewSurfaceReady || camera != null
-                || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
+        cameraSessionController.openIfReady();
+    }
 
-        camera = new CameraController(this);
-        String savedCameraId = preferences.getString(PREF_CAMERA_ID, null);
-        camera.open(preview.getHolder(), savedCameraId, new CameraController.Listener() {
-            @Override public void onReady() {
-                runOnUiThread(() -> {
-                    if (deferredLensRestoreId != null) {
-                        String restoreId = deferredLensRestoreId;
-                        deferredLensRestoreId = null;
-                        if (camera != null && !restoreId.equals(camera.getCurrentCameraId())) {
-                            if (camera.switchCamera(restoreId)) {
-                                lens = camera.getLensLabel(restoreId);
-                                preferences.edit().putString(PREF_CAMERA_ID, restoreId).apply();
-                                refresh();
-                                status.setText("RESTORING CAMERA");
-                                return;
-                            }
-                            deferredLensRestoreId = restoreId;
-                        }
-                    }
-                    status.setText("CAMERA READY");
-                    if (!initializedCameraMode) {
-                        configureInitialVideoMode();
-                        initializedCameraMode = true;
-                    }
-                    if (camera.getSelectedVideoSize() != null) {
-                        selectedSize = camera.getSelectedVideoSize();
-                        resolution = CameraController.formatResolutionLabel(selectedSize);
-                        fps = String.valueOf(camera.getSelectedFrameRate());
-                        lens = camera.getCurrentLensLabel();
-                        preferences.edit().putString(PREF_CAMERA_ID,
-                                camera.getCurrentCameraId()).apply();
-                        refresh();
-                    }
-                    adjustPreviewBounds();
-                    applyExposureControls();
-                    applyWhiteBalance();
-                    applyLook();
-                    applyFocusControl();
-                    camera.setExposureCompensation(evSteps);
-                    camera.setAeLock(aeLocked);
-                    updateReadouts();
-                    if (pendingRecordingStart && camera.isCaptureSessionReady()) {
-                        boolean withAudio = pendingRecordingWithAudio;
-                        pendingRecordingStart = false;
-                        camera.startRecording(withAudio);
-                    }
-                });
+    @Override public void onCameraSessionReady() {
+        if (deferredLensRestoreId != null) {
+            String restoreId = deferredLensRestoreId;
+            deferredLensRestoreId = null;
+            if (camera != null && !restoreId.equals(camera.getCurrentCameraId())) {
+                if (camera.switchCamera(restoreId)) {
+                    lens = camera.getLensLabel(restoreId);
+                    preferences.edit().putString(PREF_CAMERA_ID, restoreId).apply();
+                    refresh();
+                    status.setText("RESTORING CAMERA");
+                    return;
+                }
+                deferredLensRestoreId = restoreId;
             }
+        }
+        status.setText("CAMERA READY");
+        if (!initializedCameraMode) {
+            configureInitialVideoMode();
+            initializedCameraMode = true;
+        }
+        if (camera.getSelectedVideoSize() != null) {
+            selectedSize = camera.getSelectedVideoSize();
+            resolution = CameraController.formatResolutionLabel(selectedSize);
+            fps = String.valueOf(camera.getSelectedFrameRate());
+            lens = camera.getCurrentLensLabel();
+            preferences.edit().putString(PREF_CAMERA_ID, camera.getCurrentCameraId()).apply();
+            refresh();
+        }
+        adjustPreviewBounds();
+        applyExposureControls();
+        applyWhiteBalance();
+        applyLook();
+        applyFocusControl();
+        camera.setExposureCompensation(evSteps);
+        camera.setAeLock(aeLocked);
+        updateReadouts();
+        if (pendingRecordingStart && camera.isCaptureSessionReady()) {
+            boolean withAudio = pendingRecordingWithAudio;
+            pendingRecordingStart = false;
+            camera.startRecording(withAudio);
+        }
+    }
 
-            @Override public void onError(String message) {
-                runOnUiThread(() -> {
-                    recording = false;
-                    updateRecordButton();
-                    if (camera != null && camera.getCurrentCameraId() != null) {
-                        lens = camera.getCurrentLensLabel();
-                        preferences.edit().putString(PREF_CAMERA_ID,
-                                camera.getCurrentCameraId()).apply();
-                        refresh();
-                    }
-                    status.setText("CAMERA ERROR");
-                    uiHandler.removeCallbacks(timecodeTicker);
-                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                });
-            }
+    @Override public void onCameraSessionError(String message) {
+        recording = false;
+        updateRecordButton();
+        if (camera != null && camera.getCurrentCameraId() != null) {
+            lens = camera.getCurrentLensLabel();
+            preferences.edit().putString(PREF_CAMERA_ID, camera.getCurrentCameraId()).apply();
+            refresh();
+        }
+        status.setText("CAMERA ERROR");
+        uiHandler.removeCallbacks(timecodeTicker);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
 
-            @Override public void onRecordingStarted() {
-                runOnUiThread(() -> {
-                    recording = true;
-                    recordingStartedAtMs = SystemClock.elapsedRealtime();
-                    status.setText("RECORDING");
-                    ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
-                    updateRecordButton();
-                    uiHandler.removeCallbacks(timecodeTicker);
-                    uiHandler.post(timecodeTicker);
-                });
-            }
+    @Override public void onRecordingStarted() {
+        recording = true;
+        recordingStartedAtMs = SystemClock.elapsedRealtime();
+        status.setText("RECORDING");
+        ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
+        updateRecordButton();
+        uiHandler.removeCallbacks(timecodeTicker);
+        uiHandler.post(timecodeTicker);
+    }
 
-            @Override public void onRecordingStopped(String savedLocation) {
-                runOnUiThread(() -> {
-                    recording = false;
-                    status.setText("CAMERA READY");
-                    updateRecordButton();
-                    uiHandler.removeCallbacks(timecodeTicker);
-                    updateReadouts();
-                    if (savedLocation != null) {
-                        String destination = savedLocation.startsWith("content://")
-                                ? "Movies/CinemaPro"
-                                : "app-specific Movies/CinemaPro storage";
-                        Toast.makeText(MainActivity.this, "Video saved to " + destination + ".",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(MainActivity.this, "Recording was not saved.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                    refreshClipSummary();
-                });
-            }
+    @Override public void onRecordingStopped(String savedLocation) {
+        recording = false;
+        status.setText("CAMERA READY");
+        updateRecordButton();
+        uiHandler.removeCallbacks(timecodeTicker);
+        updateReadouts();
+        if (savedLocation != null) {
+            String destination = savedLocation.startsWith("content://")
+                    ? "Movies/CinemaPro" : "app-specific Movies/CinemaPro storage";
+            Toast.makeText(this, "Video saved to " + destination + ".", Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "Recording was not saved.", Toast.LENGTH_LONG).show();
+        }
+        refreshClipSummary();
+    }
 
-            @Override public void onImageCaptured(String savedLocation) {
-                runOnUiThread(() -> {
-                    status.setText(recording ? "RECORDING" : "CAMERA READY");
-                    refreshClipSummary();
-                    String destination = savedLocation.startsWith("content://")
-                            ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
-                    Toast.makeText(MainActivity.this, "Frame saved to " + destination + ".",
-                            Toast.LENGTH_LONG).show();
-                });
-            }
+    @Override public void onImageCaptured(String savedLocation) {
+        status.setText(recording ? "RECORDING" : "CAMERA READY");
+        refreshClipSummary();
+        String destination = savedLocation.startsWith("content://")
+                ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
+        Toast.makeText(this, "Frame saved to " + destination + ".", Toast.LENGTH_LONG).show();
+    }
 
-            @Override public void onImageCaptureError(String message) {
-                runOnUiThread(() -> {
-                    status.setText(recording ? "RECORDING" : "CAMERA READY");
-                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                });
-            }
-        });
+    @Override public void onImageCaptureError(String message) {
+        status.setText(recording ? "RECORDING" : "CAMERA READY");
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void configureInitialVideoMode() {
@@ -1351,6 +1310,31 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     }
 
+    @Override public SurfaceView previewView() { return preview; }
+
+    @Override public boolean isPreviewSurfaceReady() { return previewSurfaceReady; }
+
+    @Override public void setPreviewSurfaceReady(boolean ready) { previewSurfaceReady = ready; }
+
+    @Override public boolean hasCameraPermission() {
+        return checkSelfPermission(Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override public String preferredCameraId() {
+        return preferences.getString(PREF_CAMERA_ID, null);
+    }
+
+    @Override public CameraController camera() { return camera; }
+
+    @Override public void setCamera(CameraController value) { camera = value; }
+
+    @Override public void onPreviewSurfaceDestroyed() {
+        initializedCameraMode = false;
+        recording = false;
+        updateRecordButton();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (checkSelfPermission(Manifest.permission.CAMERA)
@@ -1363,10 +1347,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
     @Override protected void onPause() {
         uiHandler.removeCallbacks(timecodeTicker);
-        if (camera != null) {
-            camera.close();
-            camera = null;
-        }
+        cameraSessionController.close();
         initializedCameraMode = false;
         recording = false;
         updateRecordButton();
