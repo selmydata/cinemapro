@@ -315,26 +315,23 @@ public final class WorkspaceMenuScreenshotTest {
             } finally {
                 bitmap.recycle();
             }
-            publish(filename, "image/png", bytes.toByteArray(), true);
+            publish(filename, "image/png", bytes.toByteArray());
         }
 
         void finish() {
             Log.i(TAG, "Captured " + sequence + " screenshots");
         }
 
-        private void publish(String filename, String mimeType, byte[] data, boolean image)
+        private void publish(String filename, String mimeType, byte[] data)
                 throws Exception {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
             values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, image
-                    ? Environment.DIRECTORY_PICTURES + "/CinemaPro-CI"
-                    : Environment.DIRECTORY_DOWNLOADS + "/CinemaPro-CI");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/CinemaPro-CI");
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
-            Uri collection = image
-                    ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                    : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
             Uri uri = resolver.insert(collection, values);
             assertNotNull("MediaStore rejected screenshot artifact: " + filename, uri);
             try (OutputStream output = resolver.openOutputStream(uri, "w")) {
