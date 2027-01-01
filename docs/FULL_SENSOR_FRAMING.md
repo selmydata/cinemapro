@@ -15,7 +15,7 @@ Full-sensor framing is an optional preview mode exposed from the Experimental me
 
 This is not a RAW sensor readout mode. The active-array rectangle is used as an aspect-ratio reference; Camera2 stream outputs may still be cropped, scaled, or otherwise processed by the device's camera HAL. A preview stream size being listed by Camera2 does not guarantee that it can be combined with every recorder and still-capture output in one capture session.
 
-The feature therefore remains experimental and must be validated on physical devices. A fallback to standard preview is expected on devices that do not support the wider stream combination.
+The feature therefore remains experimental and must be validated on physical devices. A fallback to standard preview is expected on devices that do not support the wider stream combination. If the recorder and wider preview cannot be configured together, that recording attempt fails and the camera returns to standard preview so the user can retry.
 
 ## Device validation
 
