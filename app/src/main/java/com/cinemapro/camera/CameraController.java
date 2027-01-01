@@ -149,7 +149,6 @@ public final class CameraController implements CameraStillCaptureController.Host
             streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Long maxDuration = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
             maxFrameDurationNs = maxDuration == null ? 0L : maxDuration;
-            avcEncoderCapabilities = discoverAvcEncoderCapabilities();
             stillCapture.start();
             selectedSize = getDefaultVideoSize();
             if (selectedSize == null) {
