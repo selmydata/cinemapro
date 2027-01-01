@@ -1258,7 +1258,7 @@ public final class MainActivity extends Activity {
         activePanelResult = result;
         settings.setVisibility(View.GONE);
 
-        activeOptionPanel = new SidebarPanel();
+        activeOptionPanel = new SwipeDismissLayout(this, this::cancelOptionPanel);
         activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
         activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
         activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
@@ -1405,50 +1405,6 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private final class SidebarPanel extends LinearLayout {
-        private float downX;
-        private float downY;
-        private boolean trackingSwipe;
-
-        SidebarPanel() {
-            super(MainActivity.this);
-        }
-
-        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
-                downX = event.getX();
-                downY = event.getY();
-                trackingSwipe = false;
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
-                float dx = event.getX() - downX;
-                float dy = event.getY() - downY;
-                if (dx > dp(28) && Math.abs(dx) > Math.abs(dy) * 1.25f) {
-                    if (!trackingSwipe) {
-                        android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
-                        cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
-                        super.dispatchTouchEvent(cancel);
-                        cancel.recycle();
-                    }
-                    trackingSwipe = true;
-                    return true;
-                }
-                if (trackingSwipe) return true;
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                float dx = event.getX() - downX;
-                float dy = event.getY() - downY;
-                if (trackingSwipe && dx > dp(48) && Math.abs(dx) > Math.abs(dy)) {
-                    cancelOptionPanel();
-                    trackingSwipe = false;
-                    return true;
-                }
-                trackingSwipe = false;
-            } else if (event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
-                trackingSwipe = false;
-            }
-            return super.dispatchTouchEvent(event);
-        }
-    }
-
     private TextView panelText(String text, int size, String color) {
         TextView view = new TextView(this);
         view.setText(text);
@@ -1546,7 +1502,7 @@ public final class MainActivity extends Activity {
         LinearLayout actions = findViewById(R.id.capture_actions);
         settings.setVisibility(View.GONE);
 
-        activeOptionPanel = new SidebarPanel();
+        activeOptionPanel = new SwipeDismissLayout(this, this::cancelOptionPanel);
         activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
         activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
         activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
