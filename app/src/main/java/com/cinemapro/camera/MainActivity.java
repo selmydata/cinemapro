@@ -44,7 +44,7 @@ import java.text.SimpleDateFormat;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host {
+public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -61,6 +61,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private ControlTileController controls;
     private OptionPanelController optionPanelController;
     private ProjectSettingsPanel projectSettingsPanel;
+    private ClipGalleryController clipGalleryController;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -90,7 +91,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     };
 
-    private static final class MediaItem {
+    static final class MediaItem {
         final Uri uri;
         final String name;
         final String mimeType;
@@ -114,6 +115,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls = new ControlTileController(this);
         optionPanelController = new OptionPanelController(this, this);
         projectSettingsPanel = new ProjectSettingsPanel(this, optionPanelController, this);
+        clipGalleryController = new ClipGalleryController(this, this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -1406,79 +1408,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
 
         List<MediaItem> items = queryCinemaMedia();
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        View gallery = getLayoutInflater().inflate(R.layout.dialog_clip_gallery, null, false);
-        dialog.setContentView(gallery);
-
-        String projectName = preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
-        ((TextView) gallery.findViewById(R.id.gallery_title))
-                .setText(projectName + "  /  ALL FILES");
-        ((TextView) gallery.findViewById(R.id.gallery_subtitle))
-                .setText("Clips and frame grabs  ·  " + items.size());
-
-        gallery.findViewById(R.id.gallery_back).setOnClickListener(v -> dialog.dismiss());
-        gallery.findViewById(R.id.gallery_close).setOnClickListener(v -> dialog.dismiss());
-
-        LinearLayout rows = gallery.findViewById(R.id.gallery_rows);
-        TextView empty = gallery.findViewById(R.id.gallery_empty);
-        View galleryScroll = gallery.findViewById(R.id.gallery_scroll);
-        rows.removeAllViews();
-        galleryScroll.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
-        empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
-
-        SimpleDateFormat dateFormat = new SimpleDateFormat("MMM d  ·  HH:mm", Locale.getDefault());
-        for (int first = 0; first < items.size(); first += 2) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-
-            for (int column = 0; column < 2; column++) {
-                int index = first + column;
-                if (index >= items.size()) {
-                    View spacer = new View(this);
-                    row.addView(spacer, new LinearLayout.LayoutParams(0, dp(112), 1f));
-                    continue;
-                }
-
-                MediaItem item = items.get(index);
-                View tile = getLayoutInflater().inflate(R.layout.item_clip_gallery, row, false);
-                LinearLayout.LayoutParams tileParams =
-                        new LinearLayout.LayoutParams(0, dp(112), 1f);
-                tileParams.setMargins(dp(5), dp(5), dp(5), dp(5));
-                row.addView(tile, tileParams);
-
-                TextView clipTitle = tile.findViewById(R.id.gallery_clip_title);
-                TextView clipMeta = tile.findViewById(R.id.gallery_clip_meta);
-                TextView clipType = tile.findViewById(R.id.gallery_clip_duration);
-                ImageView thumbnail = tile.findViewById(R.id.gallery_thumbnail);
-
-                clipTitle.setText(item.name);
-                clipMeta.setText((item.video ? "VIDEO" : "STILL FRAME")
-                        + "  ·  " + dateFormat.format(new Date(item.dateAdded * 1000L)));
-                clipType.setText("TAP TO OPEN");
-                thumbnail.setContentDescription(
-                        (item.video ? "Video thumbnail: " : "Frame thumbnail: ") + item.name);
-
-                Bitmap bitmap = loadMediaThumbnail(item);
-                if (bitmap != null) thumbnail.setImageBitmap(bitmap);
-                tile.setOnClickListener(v -> {
-                    dialog.dismiss();
-                    openMediaItem(item);
-                });
-            }
-
-            rows.addView(row, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
-
-        dialog.setCancelable(true);
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                    new ColorDrawable(android.graphics.Color.BLACK));
-            dialog.getWindow().setLayout(
-                    android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
-        }
+        clipGalleryController.show(items, currentProjectName());
     }
 
     private List<MediaItem> queryCinemaMedia() {
@@ -1531,7 +1461,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     }
 
-    private void openMediaItem(MediaItem item) {
+    @Override public void openMediaItem(MediaItem item) {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(item.uri, item.mimeType);
@@ -1602,7 +1532,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         reel.addView(tile, params);
     }
 
-    private Bitmap loadMediaThumbnail(MediaItem item) {
+    @Override public Bitmap loadMediaThumbnail(MediaItem item) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 return getContentResolver().loadThumbnail(item.uri, new Size(dp(104), dp(62)), null);
