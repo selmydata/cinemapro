@@ -17,7 +17,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.os.Build;
-import android.util.Range;
 import android.util.Size;
 import android.net.Uri;
 import android.provider.MediaStore;
@@ -41,10 +40,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.text.SimpleDateFormat;
-import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host {
+public final class MainActivity extends Activity implements ExposureControlController.Host, OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -54,7 +52,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private static final String PREF_PROJECT_NAME = "project_name";
     private static final String PREF_AUDIO_ENABLED = "audio_enabled";
     private static final String PREF_CAMERA_ID = "camera_id";
-    private static final String PREF_FOCUS = "focus_mode";
     private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
     private CameraController camera;
@@ -65,6 +62,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private PreviewLayoutController previewLayoutController;
     private ClipReelController clipReelController;
     private CameraReadoutController cameraReadoutController;
+    private ExposureControlController exposureControlController;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -72,12 +70,8 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
     private String resolution = "AUTO";
     private String fps = "AUTO";
-    private String iso = "AUTO";
-    private String shutter = "AUTO";
-    private String wb = "AUTO";
     private String lens = "1×";
     private String look = "STANDARD";
-    private String focus = "AF";
     private String aspectRatio = "16:9";
     private boolean previewSurfaceReady;
     private boolean initializedCameraMode;
@@ -109,6 +103,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         cameraReadoutController = new CameraReadoutController(this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        exposureControlController = new ExposureControlController(this);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
         preview = findViewById(R.id.camera_preview);
         status = findViewById(R.id.status_text);
@@ -123,12 +118,12 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls.bind(R.id.look_control, "LOOK", look, this::chooseLook);
         controls.bind(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
         controls.bind(R.id.lens_control, "LENS", lens, this::chooseLens);
-        controls.bind(R.id.iso_control, "ISO", iso, this::chooseIso);
-        controls.bind(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
-        controls.bind(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
-        controls.bind(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
-        controls.bind(R.id.ev_control, "EV", evLabel, this::chooseExposureCompensation);
-        controls.bind(R.id.ae_lock_control, "AE LOCK", aeLockLabel(), this::chooseAeLock);
+        controls.bind(R.id.iso_control, "ISO", exposureControlController.iso(), exposureControlController::chooseIso);
+        controls.bind(R.id.wb_control, "WB", exposureControlController.whiteBalance(), exposureControlController::chooseWhiteBalance);
+        controls.bind(R.id.shutter_control, "SHUTTER", exposureControlController.shutter(), exposureControlController::chooseShutter);
+        controls.bind(R.id.focus_control, "FOCUS", exposureControlController.focus(), exposureControlController::chooseFocus);
+        controls.bind(R.id.ev_control, "EV", exposureControlController.exposureCompensationLabel(), exposureControlController::chooseExposureCompensation);
+        controls.bind(R.id.ae_lock_control, "AE LOCK", exposureControlController.aeLockLabel(), exposureControlController::chooseAeLock);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -170,12 +165,12 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls.setValue(R.id.look_control, look);
         controls.setValue(R.id.aspect_control, aspectRatio);
         controls.setValue(R.id.lens_control, lens);
-        controls.setValue(R.id.iso_control, iso);
-        controls.setValue(R.id.wb_control, wb);
-        controls.setValue(R.id.shutter_control, shutter);
-        controls.setValue(R.id.focus_control, focus);
-        controls.setValue(R.id.ev_control, evLabel);
-        controls.setValue(R.id.ae_lock_control, aeLockLabel());
+        controls.setValue(R.id.iso_control, exposureControlController.iso());
+        controls.setValue(R.id.wb_control, exposureControlController.whiteBalance());
+        controls.setValue(R.id.shutter_control, exposureControlController.shutter());
+        controls.setValue(R.id.focus_control, exposureControlController.focus());
+        controls.setValue(R.id.ev_control, exposureControlController.exposureCompensationLabel());
+        controls.setValue(R.id.ae_lock_control, exposureControlController.aeLockLabel());
     }
 
     private void requestStartupPermissions() {
@@ -280,12 +275,12 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                         refresh();
                     }
                     adjustPreviewBounds();
-                    applyExposureControls();
-                    applyWhiteBalance();
+                    exposureControlController.applyExposureControls();
+                    exposureControlController.applyWhiteBalance();
                     applyLook();
-                    applyFocusControl();
-                    camera.setExposureCompensation(evSteps);
-                    camera.setAeLock(aeLocked);
+                    exposureControlController.applyFocusControl();
+                    exposureControlController.applyExposureCompensation();
+                    exposureControlController.applyAeLock();
                     updateReadouts();
                     if (pendingRecordingStart && camera.isCaptureSessionReady()) {
                         boolean withAudio = pendingRecordingWithAudio;
@@ -445,7 +440,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             persistVideoMode();
             refresh();
             adjustPreviewBounds();
-            adaptManualShutterForFrameRate();
+            exposureControlController.adaptManualShutterForFrameRate();
         });
     }
 
@@ -477,7 +472,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                 fps = String.valueOf(nextFps);
                 persistVideoMode();
                 refresh();
-                adaptManualShutterForFrameRate();
+                exposureControlController.adaptManualShutterForFrameRate();
             } else {
                 Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
                         Toast.LENGTH_LONG).show();
@@ -550,169 +545,11 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                 .apply();
     }
 
-    private void showNotSupported(String control) {
+    @Override public void showNotSupported(String control) {
         new AlertDialog.Builder(this)
                 .setMessage(getString(R.string.control_not_supported, control))
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
-    }
-
-    private boolean canAdjustAutoExposure(String control, boolean supported) {
-        if (!cameraReady()) return false;
-        if (!supported) {
-            showNotSupported(control);
-            return false;
-        }
-        if (recording) {
-            Toast.makeText(this, R.string.stop_recording_first, Toast.LENGTH_SHORT).show();
-            return false;
-        }
-        if (!"AUTO".equals(iso)) {
-            Toast.makeText(this, R.string.auto_exposure_first, Toast.LENGTH_SHORT).show();
-            return false;
-        }
-        return true;
-    }
-
-    private void chooseExposureCompensation() {
-        if (!canAdjustAutoExposure("Exposure compensation",
-                camera != null && camera.supportsExposureCompensation())) return;
-        Range<Integer> range = camera.exposureCompensationRange();
-        float step = camera.exposureCompensationStep();
-        int stride = Math.max(1, (range.getUpper() - range.getLower()) / 24);
-        TreeSet<Integer> steps = new TreeSet<>();
-        for (int value = 0; value <= range.getUpper(); value += stride) steps.add(value);
-        for (int value = 0; value >= range.getLower(); value -= stride) steps.add(value);
-        steps.add(range.getLower());
-        steps.add(range.getUpper());
-        java.util.Map<String, Integer> options = new java.util.LinkedHashMap<>();
-        for (int value : steps) options.put(formatEv(value * step), value);
-        showOptionPanel("EXPOSURE", options.keySet().toArray(new String[0]), evLabel, value -> {
-            Integer chosen = options.get(value);
-            if (chosen == null) return;
-            evSteps = chosen;
-            evLabel = value;
-            camera.setExposureCompensation(evSteps);
-            refresh();
-        });
-    }
-
-    private String formatEv(float value) {
-        return value == 0f ? "0 EV" : String.format(Locale.US, "%+.1f EV", value);
-    }
-
-    private void chooseAeLock() {
-        if (!canAdjustAutoExposure("AE lock", camera != null && camera.supportsAeLock())) return;
-        showOptionPanel("AE LOCK", new String[]{"OFF", "ON"}, aeLockLabel(), value -> {
-            aeLocked = "ON".equals(value);
-            camera.setAeLock(aeLocked);
-            refresh();
-        });
-    }
-
-    private String aeLockLabel() {
-        return aeLocked ? "ON" : "OFF";
-    }
-
-    private void chooseIso() {
-        if (!cameraReady()) return;
-        if (!camera.supportsManualIso() || !camera.supportsManualExposure()) {
-            showNotSupported("ISO");
-            return;
-        }
-        boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
-        List<String> options = new ArrayList<>();
-        List<String> details = new ArrayList<>();
-        options.add("AUTO");
-        details.add(manualAvailable
-                ? "Camera controls sensor sensitivity automatically"
-                : "Manual sensor sensitivity is not advertised by this camera");
-
-        if (manualAvailable) {
-            Range<Integer> range = camera.isoRange();
-            TreeSet<Integer> values = new TreeSet<>();
-            int[] candidates = new int[]{50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
-                    500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400,
-                    8000, 10000, 12800, 16000, 20000, 25600};
-            for (int value : candidates) {
-                if (value >= range.getLower() && value <= range.getUpper()) values.add(value);
-            }
-            values.add(range.getLower());
-            values.add(range.getUpper());
-            for (Integer value : values) {
-                options.add(String.valueOf(value));
-                details.add("Manual sensor sensitivity · ISO " + value);
-            }
-        }
-
-        showOptionPanel("ISO", options.toArray(new String[0]),
-                details.toArray(new String[0]), iso, value -> {
-            if ("AUTO".equals(value)) {
-                iso = "AUTO";
-                shutter = "AUTO";
-            } else {
-                iso = value;
-                if ("AUTO".equals(shutter)) shutter = defaultManualShutter();
-                if (shutter == null) {
-                    iso = "AUTO";
-                    shutter = "AUTO";
-                    Toast.makeText(this, "This frame rate leaves no supported manual shutter time.",
-                            Toast.LENGTH_LONG).show();
-                }
-            }
-            applyExposureControls();
-            refresh();
-        });
-    }
-
-    private void chooseShutter() {
-        if (!cameraReady()) return;
-        if (!camera.supportsManualIso() || !camera.supportsManualExposure()) {
-            showNotSupported("Shutter speed");
-            return;
-        }
-        boolean manualAvailable = camera.supportsManualIso() && camera.supportsManualExposure();
-        List<String> options = new ArrayList<>();
-        List<String> details = new ArrayList<>();
-        options.add("AUTO");
-        details.add(manualAvailable
-                ? "Automatic exposure time · camera meters each frame"
-                : "Manual shutter timing is not available for this camera");
-
-        if (manualAvailable) {
-            Range<Long> range = camera.exposureRange();
-            int[] denominators = new int[]{15, 24, 25, 30, 48, 50, 60, 80, 100, 120,
-                    160, 200, 240, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
-                    2000, 2500, 3200, 4000, 5000, 6400, 8000};
-            for (int denominator : denominators) {
-                long exposureNs = 1_000_000_000L / denominator;
-                long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
-                if (exposureNs >= range.getLower() && exposureNs <= range.getUpper()
-                        && exposureNs <= framePeriodNs) {
-                    options.add("1/" + denominator);
-                    details.add("Manual exposure · frame period " + String.valueOf(parseFps()) + " FPS");
-                }
-            }
-        }
-
-        showOptionPanel("SHUTTER SPEED", options.toArray(new String[0]),
-                details.toArray(new String[0]), shutter, value -> {
-            if ("AUTO".equals(value)) {
-                iso = "AUTO";
-                shutter = "AUTO";
-            } else {
-                shutter = value;
-                if ("AUTO".equals(iso)) iso = defaultManualIso();
-                if (iso == null) {
-                    iso = "AUTO";
-                    shutter = "AUTO";
-                    Toast.makeText(this, "Manual ISO is unavailable on this camera.",
-                            Toast.LENGTH_LONG).show();
-                }
-            }
-            applyExposureControls();
-            refresh();
-        });
     }
 
     private void chooseLook() {
@@ -836,237 +673,36 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         return summary.length() == 0 ? "Camera2 optical metadata available" : summary.toString();
     }
 
-    private void chooseFocus() {
-        if (!cameraReady()) return;
-        boolean manualAvailable = camera.supportsManualFocus();
-        float minimumDistance = manualAvailable ? camera.minimumFocusDistance() : 0f;
-        List<String> options = new ArrayList<>();
-        List<String> details = new ArrayList<>();
-        options.add("AF");
-        details.add(manualAvailable
-                ? "Continuous autofocus using the active camera lens"
-                : "Autofocus only · manual focus is not advertised");
-
-        if (manualAvailable) {
-            options.add("INFINITY");
-            details.add("Manual focus fixed at infinity");
-            if (minimumDistance >= 0.5f) {
-                options.add("2m");
-                details.add("Manual focus distance · approximately 2 metres");
-            }
-            if (minimumDistance >= 1.0f) {
-                options.add("1m");
-                details.add("Manual focus distance · approximately 1 metre");
-            }
-            if (minimumDistance >= 2.0f) {
-                options.add("0.5m");
-                details.add("Manual focus distance · approximately 0.5 metres");
-            }
-            if (minimumDistance >= 4.0f) {
-                options.add("0.25m");
-                details.add("Manual focus distance · approximately 0.25 metres");
-            }
-            options.add("NEAR");
-            details.add("Closest advertised focus position");
-        }
-
-        showOptionPanel("FOCUS", options.toArray(new String[0]), details.toArray(new String[0]),
-                focus, value -> {
-            focus = value;
-            if ("AF".equals(value)) {
-                camera.setManualFocus(false, 0f);
-            } else if ("INFINITY".equals(value)) {
-                camera.setManualFocus(true, 0f);
-            } else if ("NEAR".equals(value)) {
-                camera.setManualFocus(true, minimumDistance);
-            } else {
-                float meters = Float.parseFloat(value.substring(0, value.length() - 1));
-                camera.setManualFocus(true, 1f / meters);
-            }
-            preferences.edit().putString(PREF_FOCUS, focus).apply();
-            refresh();
-        });
-    }
-
-    private void applyFocusControl() {
-        if (camera == null) return;
-        String saved = preferences.getString(PREF_FOCUS, "AF");
-        if ("AF".equals(saved) || !camera.supportsManualFocus()) {
-            focus = "AF";
-            camera.setManualFocus(false, 0f);
-            preferences.edit().putString(PREF_FOCUS, "AF").apply();
-            refresh();
-            return;
-        }
-
-        float minimumDistance = camera.minimumFocusDistance();
-        float requestedDiopters;
-        if ("INFINITY".equals(saved)) {
-            requestedDiopters = 0f;
-        } else if ("NEAR".equals(saved)) {
-            requestedDiopters = minimumDistance;
-        } else {
-            try {
-                float meters = Float.parseFloat(saved.substring(0, saved.length() - 1));
-                requestedDiopters = 1f / meters;
-            } catch (Exception ignored) {
-                requestedDiopters = 0f;
-                saved = "AF";
-            }
-        }
-
-        // Keep the displayed selection honest when the newly selected lens has
-        // a shorter manual-focus range than the previously selected lens.
-        if (requestedDiopters > minimumDistance && !"NEAR".equals(saved)) {
-            saved = "NEAR";
-            requestedDiopters = minimumDistance;
-        }
-        focus = saved;
-        camera.setManualFocus(!"AF".equals(focus), requestedDiopters);
-        preferences.edit().putString(PREF_FOCUS, focus).apply();
-        refresh();
-    }
-
-    private void chooseWhiteBalance() {
-        if (!cameraReady()) return;
-        int[] modes = camera.supportedAwbModes();
-        List<String> choices = new ArrayList<>();
-        List<String> details = new ArrayList<>();
-        choices.add("AUTO");
-        details.add("Camera continuously estimates scene color temperature");
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)) {
-            choices.add("DAYLIGHT");
-            details.add("Fixed daylight white-balance preset");
-        }
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) {
-            choices.add("CLOUDY");
-            details.add("Warmer daylight preset for overcast conditions");
-        }
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT)) {
-            choices.add("TUNGSTEN");
-            details.add("Warm indoor incandescent-light preset");
-        }
-        if (contains(modes, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)) {
-            choices.add("FLUORESCENT");
-            details.add("Fluorescent-light correction preset");
-        }
-        showOptionPanel("WHITE BALANCE", choices.toArray(new String[0]),
-                details.toArray(new String[0]), wb, value -> {
-            wb = value;
-            applyWhiteBalance();
-            refresh();
-        });
-    }
-
     private boolean contains(int[] values, int target) {
         for (int value : values) if (value == target) return true;
         return false;
     }
 
-    private void adaptManualShutterForFrameRate() {
-        if (camera == null || "AUTO".equals(shutter)) return;
-        try {
-            int denominator = Integer.parseInt(shutter.substring(shutter.indexOf('/') + 1));
-            long exposureNs = 1_000_000_000L / denominator;
-            long framePeriodNs = 1_000_000_000L / Math.max(1, parseFps());
-            if (exposureNs > framePeriodNs) {
-                String safeShutter = defaultManualShutter();
-                if (safeShutter == null) {
-                    iso = "AUTO";
-                    shutter = "AUTO";
-                    camera.setManualIso(false, 400);
-                    camera.setManualExposure(false, framePeriodNs);
-                } else {
-                    shutter = safeShutter;
-                    applyExposureControls();
-                }
-                refresh();
-                Toast.makeText(this, "Shutter adjusted to preserve the selected frame rate.",
-                        Toast.LENGTH_SHORT).show();
-            }
-        } catch (Exception ignored) { }
+    @Override public Activity activity() {
+        return this;
     }
 
-    private String defaultManualShutter() {
-        if (camera == null || !camera.supportsManualExposure()) return null;
-        Range<Long> range = camera.exposureRange();
-        long framePeriod = 1_000_000_000L / Math.max(1, parseFps());
-        if (framePeriod < range.getLower()) return null;
-        long exposure = Math.max(range.getLower(), Math.min(range.getUpper(), framePeriod / 2L));
-        exposure = Math.min(exposure, framePeriod);
-        if (exposure <= 0L) return null;
-        long denominator = Math.max(1L, Math.round(1_000_000_000d / exposure));
-        return "1/" + denominator;
+    @Override public CameraController camera() {
+        return camera;
     }
 
-    private String defaultManualIso() {
-        if (camera == null || !camera.supportsManualIso()) return null;
-        Range<Integer> range = camera.isoRange();
-        return String.valueOf(Math.max(range.getLower(), Math.min(range.getUpper(), 400)));
+    @Override public SharedPreferences preferences() {
+        return preferences;
     }
 
-    private void applyExposureControls() {
-        if (camera == null) return;
-        boolean autoIso = "AUTO".equals(iso);
-        boolean autoShutter = "AUTO".equals(shutter);
-        if (autoIso || autoShutter) {
-            // Camera2 manual exposure requires AE_OFF with both sensor values specified.
-            // Returning either control to AUTO therefore resets the pair, rather than
-            // leaving one UI value changed while the sensor remains in manual mode.
-            iso = "AUTO";
-            shutter = "AUTO";
-            camera.setManualIso(false, 400);
-            camera.setManualExposure(false, 1_000_000_000L / Math.max(1, parseFps()));
-            status.setText("AUTO EXPOSURE");
-            refresh();
-            return;
-        }
-
-        int isoValue;
-        long exposureValue;
-        try {
-            isoValue = Integer.parseInt(iso);
-            int denominator = Integer.parseInt(shutter.substring(shutter.indexOf('/') + 1));
-            exposureValue = 1_000_000_000L / denominator;
-        } catch (Exception e) {
-            return;
-        }
-
-        if (!camera.supportsManualIso() || !camera.supportsManualExposure()) {
-            unsupported("Manual exposure");
-            return;
-        }
-        Range<Integer> isoLimits = camera.isoRange();
-        Range<Long> exposureLimits = camera.exposureRange();
-        if (isoValue < isoLimits.getLower() || isoValue > isoLimits.getUpper()
-                || exposureValue < exposureLimits.getLower() || exposureValue > exposureLimits.getUpper()) {
-            unsupported("Selected exposure");
-            return;
-        }
-        camera.setManualIso(true, isoValue);
-        camera.setManualExposure(true, exposureValue);
-        status.setText("MANUAL EXPOSURE");
+    @Override public boolean recording() {
+        return recording;
     }
 
-    private void applyWhiteBalance() {
-        if (camera == null) return;
-        int mode;
-        switch (wb) {
-            case "DAYLIGHT": mode = CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT; break;
-            case "CLOUDY": mode = CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT; break;
-            case "TUNGSTEN": mode = CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT; break;
-            case "FLUORESCENT": mode = CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT; break;
-            default: mode = CaptureRequest.CONTROL_AWB_MODE_AUTO;
-        }
-        if (contains(camera.supportedAwbModes(), mode)) {
-            camera.setWhiteBalanceMode(mode);
-        } else {
-            wb = "AUTO";
-            camera.setWhiteBalanceMode(CaptureRequest.CONTROL_AWB_MODE_AUTO);
-        }
+    @Override public int frameRate() {
+        return parseFps();
     }
 
-    private boolean cameraReady() {
+    @Override public void setExposureStatus(String value) {
+        if (status != null) status.setText(value);
+    }
+
+    @Override public boolean cameraReady() {
         if (camera == null || selectedSize == null) {
             Toast.makeText(this, "Camera is still initializing.", Toast.LENGTH_SHORT).show();
             return false;
@@ -1097,9 +733,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
     private LinearLayout activeOptionPanel;
     private String activePanelOriginal;
-    private int evSteps;
-    private String evLabel = "0 EV";
-    private boolean aeLocked;
     private String activePanelSelected;
     private String activePanelIso;
     private String activePanelShutter;
@@ -1135,6 +768,11 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         showOptionPanel(title, choices, null, original, result);
     }
 
+    @Override public void showExposureOptions(String title, String[] choices, String[] details,
+            String original, java.util.function.Consumer<String> result) {
+        showOptionPanel(title, choices, details, original, result);
+    }
+
     private void showOptionPanel(String title, String[] choices, String[] details,
             String original, java.util.function.Consumer<String> result) {
         LinearLayout workspace = findViewById(R.id.right_workspace);
@@ -1143,8 +781,8 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
         activePanelOriginal = original;
         activePanelSelected = original;
-        activePanelIso = iso;
-        activePanelShutter = shutter;
+        activePanelIso = exposureControlController.iso();
+        activePanelShutter = exposureControlController.shutter();
         activePanelResult = result;
         settings.setVisibility(View.GONE);
         activeOptionPanel = optionPanelController.create(title, choices, details, original, result);
@@ -1183,10 +821,9 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         restoringOptionPanel = true;
         if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
             if (!activePanelOriginal.equals(activePanelSelected)) activePanelResult.accept(activePanelOriginal);
-            if (!iso.equals(activePanelIso) || !shutter.equals(activePanelShutter)) {
-                iso = activePanelIso;
-                shutter = activePanelShutter;
-                applyExposureControls();
+            if (!exposureControlController.iso().equals(activePanelIso)
+                    || !exposureControlController.shutter().equals(activePanelShutter)) {
+                exposureControlController.restoreExposureSelection(activePanelIso, activePanelShutter);
             }
         }
         restoringOptionPanel = false;
@@ -1218,7 +855,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         else super.onBackPressed();
     }
 
-    private void unsupported(String feature) {
+    @Override public void unsupported(String feature) {
         status.setText("UNSUPPORTED");
         Toast.makeText(this, feature + " is not supported by this camera.",
                 Toast.LENGTH_LONG).show();
