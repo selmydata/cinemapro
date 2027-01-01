@@ -140,7 +140,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         cameraSessionController.bindPreviewSurface();
 
         audioEnabled = preferences.getBoolean(PREF_AUDIO_ENABLED, true);
-        requestStartupPermissions();
+        cameraSessionController.requestStartupPermissions();
         refresh();
         updateReadouts();
         refreshClipSummary();
@@ -158,20 +158,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls.setValue(R.id.focus_control, focus);
         controls.setValue(R.id.ev_control, evLabel);
         controls.setValue(R.id.ae_lock_control, aeLockLabel());
-    }
-
-    private void requestStartupPermissions() {
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
-            return;
-        }
-        if (Build.VERSION.SDK_INT <= 28
-                && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                    REQUEST_STORAGE_PERMISSION);
-        }
-        cameraSessionController.openIfReady();
     }
 
     private boolean canReadCinemaMedia() {
@@ -1228,7 +1214,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         if (request == REQUEST_CAMERA_PERMISSION) {
             if (granted) {
-                requestStartupPermissions();
+                cameraSessionController.requestStartupPermissions();
             } else {
                 cameraSessionController.cancelPendingRecording();
                 status.setText("CAMERA PERMISSION REQUIRED");
@@ -1260,6 +1246,21 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     @Override public boolean hasCameraPermission() {
         return checkSelfPermission(Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override public boolean hasLegacyStoragePermission() {
+        return Build.VERSION.SDK_INT > 28
+                || checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override public void requestCameraPermission() {
+        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
+    }
+
+    @Override public void requestLegacyStoragePermission() {
+        requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                REQUEST_STORAGE_PERMISSION);
     }
 
     @Override public String preferredCameraId() {
