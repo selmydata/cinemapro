@@ -1,355 +1,91 @@
 package com.cinemapro.camera;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.view.SurfaceView;
 import android.view.View;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import java.util.Locale;
-
-/** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements WorkspacePanelController.Host, MediaWorkspaceController.Host, CameraReadyCoordinator.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
-
-    private CameraController camera;
+/** Android entry point; camera behavior is owned by focused controllers. */
+public final class MainActivity extends Activity {
+    private CameraActivityHost cameraHost;
     private CameraSessionController cameraSessionController;
-    private PermissionFlowController permissionFlowController;
-    private MediaWorkspaceController mediaWorkspaceController;
-    private CameraControlsPanelController controlsPanelController;
-    private WorkspacePanelController workspacePanelController;
-    private PreviewLayoutController previewLayoutController;
-    private CameraReadoutController cameraReadoutController;
-    private RecordingUiController recordingUiController;
-    private CameraReadyCoordinator cameraReadyCoordinator;
     private CameraActivityLifecycleController lifecycleController;
-    private VideoModeController videoModeController;
-    private ExposureControlController exposureControlController;
-    private SurfaceView preview;
-    private TextView status;
-    private CameraSettingsStore settingsStore;
 
-    private boolean previewSurfaceReady;
-    @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved);
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         getWindow().setFlags(1024, 1024);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
-        mediaWorkspaceController = new MediaWorkspaceController(this);
-        previewLayoutController = new PreviewLayoutController(this);
-        cameraReadoutController = new CameraReadoutController(this, this);
 
-        settingsStore = new CameraSettingsStore(this);
-        videoModeController = new VideoModeController(settingsStore.preferences(), this);
-        exposureControlController = new ExposureControlController(this);
-        controlsPanelController = new CameraControlsPanelController(this, videoModeController,
-                exposureControlController);
-        controlsPanelController.bind();
-        workspacePanelController = new WorkspacePanelController(this);
-        preview = findViewById(R.id.camera_preview);
-        cameraSessionController = new CameraSessionController(this, this);
-        permissionFlowController = new PermissionFlowController(this, cameraSessionController,
-                mediaWorkspaceController);
-        status = findViewById(R.id.status_text);
-        recordingUiController = new RecordingUiController(this, cameraReadoutController,
-                mediaWorkspaceController, videoModeController);
-        cameraReadyCoordinator = new CameraReadyCoordinator(videoModeController,
-                exposureControlController, cameraSessionController, this);
-        lifecycleController = new CameraActivityLifecycleController(this, permissionFlowController,
-                cameraSessionController, recordingUiController, mediaWorkspaceController);
-        ((TextView) findViewById(R.id.project_title)).setText(settingsStore.projectName());
+        CameraSettingsStore settings = new CameraSettingsStore(this);
+        cameraHost = new CameraActivityHost(this, settings);
+
+        VideoModeController videoModes = new VideoModeController(settings.preferences(), cameraHost);
+        ExposureControlController exposure = new ExposureControlController(cameraHost);
+        MediaWorkspaceController mediaWorkspace = new MediaWorkspaceController(cameraHost);
+        PreviewLayoutController previewLayout = new PreviewLayoutController(this);
+        CameraReadoutController readouts = new CameraReadoutController(this, cameraHost);
+        CameraControlsPanelController controlsPanel =
+                new CameraControlsPanelController(this, videoModes, exposure);
+        WorkspacePanelController workspacePanels = new WorkspacePanelController(cameraHost);
+
+        cameraSessionController = new CameraSessionController(this, cameraHost);
+        PermissionFlowController permissions =
+                new PermissionFlowController(this, cameraSessionController, mediaWorkspace);
+        RecordingUiController recordingUi =
+                new RecordingUiController(this, readouts, mediaWorkspace, videoModes);
+        CameraReadyCoordinator cameraReady =
+                new CameraReadyCoordinator(videoModes, exposure, cameraSessionController, cameraHost);
+        lifecycleController = new CameraActivityLifecycleController(this, permissions,
+                cameraSessionController, recordingUi, mediaWorkspace);
+
+        cameraHost.attach(videoModes, exposure, cameraSessionController, readouts,
+                recordingUi, cameraReady, permissions, mediaWorkspace, controlsPanel,
+                workspacePanels, previewLayout);
+
+        controlsPanel.bind();
+        controlsPanel.refresh();
+        ((TextView) findViewById(R.id.project_title)).setText(settings.projectName());
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
-                (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                        adjustPreviewBounds());
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        cameraHost.adjustPreviewBounds());
 
-        findViewById(R.id.menu_button).setOnClickListener(v -> workspacePanelController.showMenu());
-        findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
-        findViewById(R.id.record_button).setOnClickListener(v -> cameraSessionController.toggleRecording());
-        findViewById(R.id.grab_button).setOnClickListener(v -> cameraSessionController.captureFrame());
+        findViewById(R.id.menu_button).setOnClickListener(view -> cameraHost.showMenu());
+        findViewById(R.id.clips_button).setOnClickListener(view -> cameraHost.showClips());
+        findViewById(R.id.record_button).setOnClickListener(
+                view -> cameraSessionController.toggleRecording());
+        findViewById(R.id.grab_button).setOnClickListener(
+                view -> cameraSessionController.captureFrame());
 
         cameraSessionController.bindPreviewSurface();
-
         cameraSessionController.requestStartupPermissions();
-        refresh();
-        recordingUiController.updateReadouts();
-        mediaWorkspaceController.refreshClipSummary();
-    }
-
-    @Override public void refresh() {
-        controlsPanelController.refresh();
-    }
-    @Override public void setCameraReadyStatus() {
-        status.setText("CAMERA READY");
-    }
-
-    @Override public void updateCameraReadouts() {
-        recordingUiController.updateReadouts();
-    }
-
-    @Override public void onReadoutTick() {
-        recordingUiController.updateReadouts();
-    }
-
-    @Override public boolean isRecordingForReadout() {
-        return recordingUiController.isRecording();
-    }
-
-    @Override public void onCameraSessionReady() {
-        cameraReadyCoordinator.onCameraSessionReady();
-    }
-    @Override public void onCameraSessionError(String message) {
-        recordingUiController.onCameraSessionError(message);
-    }
-
-    @Override public void onRecordingStarted() {
-        recordingUiController.onRecordingStarted();
-    }
-
-    @Override public void onRecordingStopped(String savedLocation) {
-        recordingUiController.onRecordingStopped(savedLocation);
-    }
-
-    @Override public void onImageCaptured(String savedLocation) {
-        recordingUiController.onImageCaptured(savedLocation);
-    }
-
-    @Override public void onImageCaptureError(String message) {
-        recordingUiController.onImageCaptureError(message);
-    }
-
-    @Override public void adjustPreviewBounds() {
-        previewLayoutController.adjustPreviewBounds(videoModeController.getSelectedSize(),
-                preview, videoModeController.getSelectedAspectRatio());
-    }
-
-    @Override public void showNotSupported(String control) {
-        new AlertDialog.Builder(this)
-                .setMessage(getString(R.string.control_not_supported, control))
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
-    }
-
-    @Override public boolean cameraReady() {
-        if (camera == null || videoModeController.getSelectedSize() == null) {
-            Toast.makeText(this, "Camera is still initializing.", Toast.LENGTH_SHORT).show();
-            return false;
-        }
-        return true;
-    }
-
-    @Override public String currentControlValue(String title) {
-        return controlsPanelController.valueForTitle(title);
-    }
-    @Override public String currentPanelChoice(String title, String[] choices, String fallback) {
-        if ("RESOLUTION".equals(title) || "FRAME RATE".equals(title)
-                || "LENS DISCOVERY".equals(title)) {
-            return videoModeController.currentPanelChoice(title, choices, fallback);
-        }
-        String current = "AUDIO RECORDING".equals(title)
-                ? (settingsStore.audioRecordingEnabled() ? "MICROPHONE ON" : "MICROPHONE OFF")
-                : currentControlValue(title);
-        for (String choice : choices) if (choice.equals(current)) return current;
-        return fallback;
-    }
-
-    @Override public String panelChoiceDescription(String title, String choice) {
-        if ("Camera look".equals(title)) return "Camera2 color effect · " + choice;
-        if ("Aspect ratio".equals(title)) return "Preview framing guide · " + choice;
-        if ("ISO".equals(title)) return "AUTO or sensor sensitivity in ISO";
-        if ("Shutter speed".equals(title)) return "Sensor exposure duration";
-        if ("White balance".equals(title)) return "Camera2 automatic white-balance preset";
-        if ("Focus distance".equals(title)) return "Autofocus or manual lens position";
-        return "Available camera setting";
+        recordingUi.updateReadouts();
+        mediaWorkspace.refreshClipSummary();
     }
 
     @Override public void onBackPressed() {
-        if (workspacePanelController != null && workspacePanelController.onBackPressed()) return;
+        if (cameraHost != null && cameraHost.onBackPressed()) return;
         super.onBackPressed();
     }
 
-    @Override public void unsupported(String feature) {
-        status.setText("UNSUPPORTED");
-        Toast.makeText(this, feature + " is not supported by this camera.",
-                Toast.LENGTH_LONG).show();
-    }
-
-    public String currentProjectName() {
-        return settingsStore.projectName();
-    }
-
-    @Override public String projectName() {
-        return currentProjectName();
-    }
-
-    @Override public void persistProjectName(String value) {
-        settingsStore.setProjectName(value);
-        ((TextView) findViewById(R.id.project_title)).setText(settingsStore.projectName());
-    }
-
-    @Override public void showClips() {
-        mediaWorkspaceController.showClips();
-    }
-    @Override public void toggleFrameLines() {
-        View lines = findViewById(R.id.frame_lines);
-        lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-    }
-
-    @Override public boolean isAudioRecordingEnabled() {
-        return settingsStore.audioRecordingEnabled();
-    }
-
-    @Override public void setAudioRecordingEnabled(boolean enabled) {
-        settingsStore.setAudioRecordingEnabled(enabled);
-        Toast.makeText(this, enabled ? "Audio recording enabled."
-                : "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
-    }
-
-    @Override public String isoSelection() {
-        return exposureControlController.iso();
-    }
-
-    @Override public String shutterSelection() {
-        return exposureControlController.shutter();
-    }
-
-    @Override public void restoreExposureSelection(String iso, String shutter) {
-        exposureControlController.restoreExposureSelection(iso, shutter);
-    }
-
-    @Override public int dp(float value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(request, permissions, results);
-        permissionFlowController.onRequestPermissionsResult(request, results);
-    }
-
-    @Override public Activity activity() { return this; }
-
-    @Override public SharedPreferences preferences() { return settingsStore.preferences(); }
-
-    @Override public boolean recording() { return recordingUiController.isRecording(); }
-
-    @Override public int frameRate() { return videoModeController.parseFrameRate(); }
-
-    @Override public void showExposureOptions(String title, String[] choices, String[] details,
-            String original, java.util.function.Consumer<String> result) {
-        workspacePanelController.showOptionPanel(title, choices, details, original, result);
-    }
-
-    @Override public void setExposureStatus(String value) {
-        if (status != null) status.setText(value);
-    }
-
-    @Override public void showVideoOptionPanel(String title, String[] choices, String[] details,
-            String original, java.util.function.Consumer<String> result) {
-        workspacePanelController.showOptionPanel(title, choices, details, original, result);
-    }
-
-    @Override public void adjustVideoPreviewBounds() {
-        adjustPreviewBounds();
-    }
-
-    @Override public void onVideoFrameRateChanged() {
-        exposureControlController.adaptManualShutterForFrameRate();
-    }
-
-    @Override public void setVideoModeStatus(String message) {
-        if (status != null) status.setText(message);
-    }
-
-    @Override public void showVideoModeToast(String message, int duration) {
-        Toast.makeText(this, message, duration).show();
-    }
-
-    @Override public void showVideoModeUnsupported(String feature) {
-        unsupported(feature);
-    }
-
-    @Override public boolean isRestoringOptionPanel() {
-        return workspacePanelController != null && workspacePanelController.isRestoringOptionPanel();
-    }
-
-    @Override public SurfaceView previewView() { return preview; }
-
-    @Override public boolean isPreviewSurfaceReady() { return previewSurfaceReady; }
-
-    @Override public void setPreviewSurfaceReady(boolean ready) { previewSurfaceReady = ready; }
-
-    @Override public boolean hasCameraPermission() {
-        return permissionFlowController.hasCameraPermission();
-    }
-
-    @Override public boolean hasLegacyStoragePermission() {
-        return permissionFlowController.hasLegacyStoragePermission();
-    }
-
-    @Override public void requestCameraPermission() {
-        permissionFlowController.requestCameraPermission();
-    }
-
-    @Override public void requestLegacyStoragePermission() {
-        permissionFlowController.requestLegacyStoragePermission();
-    }
-
-    @Override public String preferredCameraId() {
-        return videoModeController.getPreferredCameraId();
-    }
-
-    @Override public CameraController camera() { return camera; }
-
-    @Override public void setCamera(CameraController value) {
-        camera = value;
-        videoModeController.setCamera(value);
-    }
-
-    @Override public boolean isCameraReady() {
-        return camera != null && videoModeController.getSelectedSize() != null;
-    }
-
-    @Override public boolean isAudioEnabled() { return settingsStore.audioRecordingEnabled(); }
-
-    @Override public boolean hasAudioPermission() {
-        return permissionFlowController.hasAudioPermission();
-    }
-
-    @Override public void requestAudioPermission() {
-        permissionFlowController.requestAudioPermission();
-    }
-
-    @Override public void setStatusText(String text) {
-        status.setText(text);
-    }
-
-    @Override public void onCameraPermissionDenied() {
-        status.setText("CAMERA PERMISSION REQUIRED");
-        Toast.makeText(this, "Camera permission is required to use Cinema Pro.",
-                Toast.LENGTH_LONG).show();
-    }
-
-    @Override public void onCameraInitializing() {
-        Toast.makeText(this, "Camera is still initializing.", Toast.LENGTH_SHORT).show();
-    }
-
-    @Override public void onPreviewSurfaceDestroyed() {
-        recordingUiController.onPreviewSurfaceDestroyed();
+    @Override public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (cameraHost != null) cameraHost.onPermissionsResult(requestCode, grantResults);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        lifecycleController.onResume();
+        if (lifecycleController != null) lifecycleController.onResume();
     }
 
     @Override protected void onPause() {
-        lifecycleController.onPause();
+        if (lifecycleController != null) lifecycleController.onPause();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
-        lifecycleController.onDestroy();
+        if (lifecycleController != null) lifecycleController.onDestroy();
         super.onDestroy();
     }
 }
