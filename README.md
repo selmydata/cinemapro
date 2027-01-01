@@ -43,7 +43,7 @@ Bug reports & feedback
 Found something broken? Have a device compatibility report?
 
 [Open an issue on GitHub](https://github.com/selmydata/cinemapro/issues).
-[Get in touch with the Discord Community Server](https://discord.gg/ZW5MvMxgKW)
+[Get in touch with the Discord Community Server](https://discord.gg/qtKp3XHZ7u)
 When reporting a camera issue, include your device model, Android version, selected lens, max resolution and frame rate.
 
 ---
@@ -51,4 +51,4 @@ When reporting a camera issue, include your device model, Android version, selec
 Cinema Pro for Android
 
 [![Issues](https://img.shields.io/github/issues/selmydata/cinemapro?style=for-the-badge&logo=github&label=Issues)](https://github.com/selmydata/cinemapro/issues)
-[![Discord](https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/ZW5MvMxgKW)
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/qtKp3XHZ7u)
