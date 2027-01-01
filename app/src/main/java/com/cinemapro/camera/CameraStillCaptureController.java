@@ -32,6 +32,7 @@ final class CameraStillCaptureController {
         Context captureContext();
         android.hardware.camera2.params.StreamConfigurationMap captureStreamMap();
         CameraDevice captureDevice();
+        CameraCharacteristics captureCharacteristics();
         CameraCaptureSession captureSession();
         void setCaptureSession(CameraCaptureSession session);
         CaptureRequest.Builder captureRequest();
