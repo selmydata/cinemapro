@@ -171,7 +171,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
                     REQUEST_STORAGE_PERMISSION);
         }
-        openIfReady();
+        cameraSessionController.openIfReady();
     }
 
     private boolean canReadCinemaMedia() {
@@ -215,10 +215,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
         cameraReadoutController.render(recording, recordingStartedAtMs, parseFps(),
                 clipNumberText);
-    }
-
-    private void openIfReady() {
-        cameraSessionController.openIfReady();
     }
 
     @Override public void onCameraSessionReady() {
@@ -1287,7 +1283,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                         Toast.LENGTH_LONG).show();
             }
             refreshClipSummary();
-            openIfReady();
+            cameraSessionController.openIfReady();
         } else if (request == REQUEST_AUDIO_PERMISSION) {
             if (granted) {
                 startRecordingWithMode(true);
@@ -1326,7 +1322,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         super.onResume();
         if (checkSelfPermission(Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
-            openIfReady();
+            cameraSessionController.openIfReady();
         }
         updateReadouts();
         refreshClipSummary();
