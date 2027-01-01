@@ -716,23 +716,6 @@ public final class CameraController implements CameraStillCaptureController.Host
                 : (sensorOrientation - rotation + 360) % 360;
     }
 
-    private void releaseRecorder() {
-        if (recorder != null) {
-            try { recorder.reset(); } catch (Exception ignored) { }
-            try { recorder.release(); } catch (Exception ignored) { }
-            recorder = null;
-        }
-        if (outputDescriptor != null) {
-            try { outputDescriptor.close(); } catch (IOException ignored) { }
-            outputDescriptor = null;
-        }
-    }
-
-    private void clearOutputReferences() {
-        outputUri = null;
-        outputFile = null;
-    }
-
     public void close() {
         closing = true;
         recordingController.close();
