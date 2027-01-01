@@ -85,8 +85,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private boolean initializedCameraMode;
     private boolean recording;
     private boolean audioEnabled = true;
-    private boolean pendingRecordingStart;
-    private boolean pendingRecordingWithAudio;
     private long recordingStartedAtMs;
     private final Handler uiHandler = new Handler();
     private final Runnable timecodeTicker = new Runnable() {
@@ -195,14 +193,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void startRecordingWithMode(boolean withAudio) {
-        if (camera == null || !camera.isCaptureSessionReady()) {
-            pendingRecordingStart = true;
-            pendingRecordingWithAudio = withAudio;
-            openIfReady();
-            return;
-        }
-        pendingRecordingStart = false;
-        camera.startRecording(withAudio);
+        cameraSessionController.startRecording(withAudio);
     }
 
     private void promptSilentRecording() {
@@ -266,11 +257,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         camera.setExposureCompensation(evSteps);
         camera.setAeLock(aeLocked);
         updateReadouts();
-        if (pendingRecordingStart && camera.isCaptureSessionReady()) {
-            boolean withAudio = pendingRecordingWithAudio;
-            pendingRecordingStart = false;
-            camera.startRecording(withAudio);
-        }
+        cameraSessionController.startPendingRecordingIfReady();
     }
 
     @Override public void onCameraSessionError(String message) {
@@ -1038,14 +1025,14 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private void captureFrame() {
         if (!cameraReady()) return;
         status.setText("GRABBING FRAME");
-        camera.captureStill();
+        cameraSessionController.captureStill();
     }
 
     private void toggleRecording() {
         if (!cameraReady()) return;
         if (camera.isRecording()) {
             status.setText("SAVING VIDEO");
-            camera.stopRecording();
+            cameraSessionController.stopRecording();
         } else {
             status.setText(audioEnabled ? "CHECKING MICROPHONE" : "PREPARING RECORDING");
             beginRecording();
