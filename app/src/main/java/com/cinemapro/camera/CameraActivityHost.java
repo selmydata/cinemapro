@@ -296,10 +296,6 @@ final class CameraActivityHost implements WorkspacePanelController.Host,
         return workspacePanels.isRestoringOptionPanel();
     }
 
-    @Override public CameraController camera() {
-        return camera;
-    }
-
     @Override public SharedPreferences preferences() {
         return settings.preferences();
     }
