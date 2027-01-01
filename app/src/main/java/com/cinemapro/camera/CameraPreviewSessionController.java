@@ -45,13 +45,17 @@ final class CameraPreviewSessionController {
     }
 
     boolean configurePreviewBufferSize(Size videoSize) {
+        return configurePreviewBufferSize(videoSize, true);
+    }
+
+    boolean configurePreviewBufferSize(Size videoSize, boolean allowFullSensor) {
         SurfaceHolder holder = host.previewHolder();
         StreamConfigurationMap map = host.previewStreamMap();
         if (holder == null || map == null || videoSize == null) return false;
         Size[] previewSizes = map.getOutputSizes(SurfaceHolder.class);
         if (previewSizes == null || previewSizes.length == 0) return false;
         double videoRatio = (double) videoSize.getWidth() / videoSize.getHeight();
-        boolean requestedFullSensor = host.isFullSensorFramingEnabled();
+        boolean requestedFullSensor = allowFullSensor && host.isFullSensorFramingEnabled();
         double sensorRatio = host.previewSensorAspectRatio();
         Size best = null;
         fullSensorPreviewActive = false;
@@ -76,7 +80,7 @@ final class CameraPreviewSessionController {
             return false;
         }
 
-        configuredFullSensorMode = requestedFullSensor;
+        configuredFullSensorMode = host.isFullSensorFramingEnabled();
         requestedPreviewBufferSize = best;
         android.graphics.Rect frame = holder.getSurfaceFrame();
         previewBufferReady = frame.width() == best.getWidth()

@@ -153,6 +153,7 @@ final class CameraControllerEngine {
     void onPreviewSessionConfigureFailed(CameraDevice expected) {
         if (state.device != expected || state.closing) return;
         state.session = null;
+        if (retryStandardPreviewAfterFullSensorFailure()) return;
         if (deviceLifecycle.isSwitchingCamera()) {
             state.device.close();
             state.device = null;
@@ -164,6 +165,7 @@ final class CameraControllerEngine {
     }
 
     void onPreviewSessionStartFailed(CameraDevice expected, String message) {
+        if (retryStandardPreviewAfterFullSensorFailure()) return;
         if (deviceLifecycle.isSwitchingCamera()) {
             if (state.device != null) {
                 state.device.close();
@@ -173,6 +175,14 @@ final class CameraControllerEngine {
         } else {
             notifyError(message);
         }
+    }
+
+    private boolean retryStandardPreviewAfterFullSensorFailure() {
+        if (!previewController.isFullSensorPreviewActive() || state.selectedSize == null
+                || state.device == null || state.closing) return false;
+        if (!previewController.configurePreviewBufferSize(state.selectedSize, false)) return false;
+        if (previewController.isBufferReady()) previewController.startPreview();
+        return true;
     }
 
     void notifyError(String message) {

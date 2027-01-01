@@ -55,10 +55,8 @@ final class PreviewLayoutController {
 
             FullSensorFramingOverlayView overlay = ensureFullSensorOverlay(container);
             if (overlay != null) {
-                int previewLeft = container.getPaddingLeft()
-                        + Math.max(0, (availableWidth - previewWidth) / 2);
-                int previewTop = container.getPaddingTop()
-                        + Math.max(0, (availableHeight - previewHeight) / 2);
+                int previewLeft = Math.max(0, (availableWidth - previewWidth) / 2);
+                int previewTop = Math.max(0, (availableHeight - previewHeight) / 2);
                 overlay.configure(previewLeft, previewTop, previewWidth, previewHeight,
                         recordingRatio, targetAspectRatio);
                 overlay.setVisibility(View.VISIBLE);
