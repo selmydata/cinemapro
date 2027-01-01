@@ -35,4 +35,12 @@ final class CameraSettingsStore {
     void setAudioRecordingEnabled(boolean enabled) {
         preferences.edit().putBoolean(PREF_AUDIO_ENABLED, enabled).apply();
     }
+
+    boolean menuToggleEnabled(String key) {
+        return preferences.getBoolean("menu_toggle_" + key, false);
+    }
+
+    void setMenuToggleEnabled(String key, boolean enabled) {
+        preferences.edit().putBoolean("menu_toggle_" + key, enabled).apply();
+    }
 }
