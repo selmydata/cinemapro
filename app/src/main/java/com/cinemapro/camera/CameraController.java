@@ -76,7 +76,6 @@ public final class CameraController implements CameraStillCaptureController.Host
     private SurfaceHolder previewHolder;
     private Listener listener;
     private boolean closing;
-    private CameraState rollbackCameraState;
 
     private Size selectedSize;
     private int selectedFps = 30;
@@ -354,8 +353,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         request = null;
         stillCapture.close(context.getString(R.string.frame_grab_cancelled));
         previewController.reset();
-        rollbackCameraState = null;
-        switchingCamera = false;
+        deviceLifecycle.cancel();
     }
 
 
@@ -424,7 +422,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public void onPreviewSessionConfigureFailed(CameraDevice expected) {
         if (device != expected || closing) return;
         session = null;
-        if (switchingCamera) {
+        if (deviceLifecycle.isSwitchingCamera()) {
             device.close();
             device = null;
             deviceLifecycle.handleCameraOpenFailure(context.getString(R.string.camera_preview_config_failed));
