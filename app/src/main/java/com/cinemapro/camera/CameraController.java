@@ -47,7 +47,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /** Camera2 preview, capability discovery, and MediaRecorder video capture. */
-public final class CameraController implements CameraStillCaptureController.Host, CameraRecordingController.Host, CameraCaptureSettings.Host, CameraPreviewSessionController.Host {
+public final class CameraController implements CameraStillCaptureController.Host, CameraRecordingController.Host, CameraCaptureSettings.Host, CameraPreviewSessionController.Host, CameraDeviceLifecycleController.Host {
     public interface Listener {
         void onReady();
         void onError(String message);
@@ -65,6 +65,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     private final CameraRecordingController recordingController;
     private final CameraCaptureSettings captureSettings;
     private final CameraPreviewSessionController previewController;
+    private final CameraDeviceLifecycleController deviceLifecycle;
     private CameraDevice device;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
@@ -76,35 +77,12 @@ public final class CameraController implements CameraStillCaptureController.Host
     private Listener listener;
     private boolean closing;
     private CameraState rollbackCameraState;
-    private boolean switchingCamera;
 
     private Size selectedSize;
     private int selectedFps = 30;
     private Range<Integer> selectedFpsRange;
     private long maxFrameDurationNs;
 
-
-    private static final class CameraState {
-        final String cameraId;
-        final CameraCharacteristics characteristics;
-        final StreamConfigurationMap streamMap;
-        final Size selectedSize;
-        final int selectedFps;
-        final Range<Integer> selectedFpsRange;
-        final long maxFrameDurationNs;
-
-        CameraState(String cameraId, CameraCharacteristics characteristics,
-                    StreamConfigurationMap streamMap, Size selectedSize, int selectedFps,
-                    Range<Integer> selectedFpsRange, long maxFrameDurationNs) {
-            this.cameraId = cameraId;
-            this.characteristics = characteristics;
-            this.streamMap = streamMap;
-            this.selectedSize = selectedSize;
-            this.selectedFps = selectedFps;
-            this.selectedFpsRange = selectedFpsRange;
-            this.maxFrameDurationNs = maxFrameDurationNs;
-        }
-    }
 
     public CameraController(Context context) {
         this.context = context.getApplicationContext();
@@ -114,6 +92,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         recordingController = new CameraRecordingController(this);
         captureSettings = new CameraCaptureSettings(this);
         previewController = new CameraPreviewSessionController(this);
+        deviceLifecycle = new CameraDeviceLifecycleController(this);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
@@ -129,59 +108,7 @@ public final class CameraController implements CameraStillCaptureController.Host
             callback.onError(context.getString(R.string.camera_permission_missing));
             return;
         }
-        try {
-            List<String> availableIds = getAvailableLensIds();
-            cameraId = preferredCameraId != null && availableIds.contains(preferredCameraId)
-                    ? preferredCameraId : findBackCamera();
-            characteristics = manager.getCameraCharacteristics(cameraId);
-            streamMap = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            Long maxDuration = characteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
-            maxFrameDurationNs = maxDuration == null ? 0L : maxDuration;
-            stillCapture.start();
-            selectedSize = getDefaultVideoSize();
-            if (selectedSize == null) {
-                callback.onError(context.getString(R.string.no_camera_video_sizes));
-                return;
-            }
-            if (!configurePreviewBufferSize(selectedSize)) {
-                callback.onError(context.getString(R.string.camera_preview_1080p_unavailable));
-                return;
-            }
-            stillCapture.createImageReader(selectedSize);
-            if (selectedSize != null) {
-                selectedFps = getMaxFrameRate(selectedSize);
-                selectedFpsRange = findFrameRateRange(selectedSize, selectedFps);
-            }
-            openSelectedDevice();
-        } catch (Exception e) {
-            callback.onError(context.getString(R.string.camera_unavailable_format, e.getMessage()));
-        }
-    }
-
-    private void openSelectedDevice() throws CameraAccessException {
-        final String requestId = cameraId;
-        manager.openCamera(requestId, new CameraDevice.StateCallback() {
-            @Override public void onOpened(CameraDevice camera) {
-                if (closing || !requestId.equals(cameraId)) {
-                    camera.close();
-                    return;
-                }
-                device = camera;
-                startPreview();
-            }
-            @Override public void onDisconnected(CameraDevice camera) {
-                camera.close();
-                if (device == camera) device = null;
-                if (requestId.equals(cameraId)) handleCameraOpenFailure(context.getString(R.string.camera_disconnected));
-            }
-            @Override public void onError(CameraDevice camera, int error) {
-                camera.close();
-                if (device == camera) device = null;
-                if (requestId.equals(cameraId)) {
-                    handleCameraOpenFailure(context.getString(R.string.camera2_error_format, error));
-                }
-            }
-        }, null);
+        deviceLifecycle.open(preferredCameraId);
     }
 
     public List<String> getAvailableLensIds() { return lensCatalog.getAvailableLensIds(); }
@@ -201,127 +128,8 @@ public final class CameraController implements CameraStillCaptureController.Host
     public double getSensorAspectRatio() { return lensCatalog.getSensorAspectRatio(characteristics); }
 
     public boolean switchCamera(String nextCameraId) {
-        if (nextCameraId == null || nextCameraId.equals(cameraId)) return true;
-        if (isRecording() || closing || switchingCamera) return false;
-        List<String> ids = getAvailableLensIds();
-        if (!ids.contains(nextCameraId)) return false;
-
-        CameraState previous = snapshotCameraState();
-        try {
-            CameraCharacteristics nextCharacteristics =
-                    manager.getCameraCharacteristics(nextCameraId);
-            StreamConfigurationMap nextMap =
-                    nextCharacteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if (nextMap == null || nextMap.getOutputSizes(MediaRecorder.class) == null) {
-                notifyError(context.getString(R.string.selected_camera_no_video));
-                return false;
-            }
-
-            // Validate the candidate while the current camera remains open.
-            characteristics = nextCharacteristics;
-            streamMap = nextMap;
-            Long duration = nextCharacteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
-            maxFrameDurationNs = duration == null ? 0L : duration;
-            Size nextSize = findVideoSize(previous.selectedSize == null
-                    ? null : formatSize(previous.selectedSize));
-            if (nextSize == null) nextSize = getDefaultVideoSize();
-            if (nextSize == null) {
-                restoreCameraState(previous);
-                notifyError(context.getString(R.string.selected_camera_no_video_modes));
-                return false;
-            }
-            List<Integer> rates = getSupportedFrameRates(nextSize);
-            int nextFps = rates.contains(previous.selectedFps)
-                    ? previous.selectedFps : getMaxFrameRate(nextSize);
-            Range<Integer> nextRange = findFrameRateRange(nextSize, nextFps);
-            if (nextFps <= 0 || nextRange == null) {
-                restoreCameraState(previous);
-                notifyError(context.getString(R.string.selected_camera_no_fps));
-                return false;
-            }
-
-            switchingCamera = true;
-            rollbackCameraState = previous;
-            if (session != null) {
-                try { session.stopRepeating(); } catch (Exception ignored) { }
-                session.close();
-                session = null;
-            }
-            request = null;
-            if (device != null) {
-                CameraDevice previousDevice = device;
-                device = null;
-                previousDevice.close();
-            }
-
-            cameraId = nextCameraId;
-            characteristics = nextCharacteristics;
-            streamMap = nextMap;
-            maxFrameDurationNs = duration == null ? 0L : duration;
-            selectedSize = nextSize;
-            selectedFps = nextFps;
-            selectedFpsRange = nextRange;
-            if (!configurePreviewBufferSize(selectedSize)) {
-                throw new IllegalStateException(context.getString(R.string.camera_preview_1080p_unavailable));
-            }
-            stillCapture.recreateImageReader(selectedSize);
-            openSelectedDevice();
-            return true;
-        } catch (Exception e) {
-            String message = context.getString(R.string.camera_switch_failed_format, e.getMessage());
-            if (switchingCamera) {
-                restoreFailedCameraSwitch(previous, message);
-            } else {
-                restoreCameraState(previous);
-                notifyError(message);
-            }
-            return false;
-        }
+        return deviceLifecycle.switchCamera(nextCameraId);
     }
-
-    private CameraState snapshotCameraState() {
-        return new CameraState(cameraId, characteristics, streamMap, selectedSize,
-                selectedFps, selectedFpsRange, maxFrameDurationNs);
-    }
-
-    private void restoreCameraState(CameraState state) {
-        cameraId = state.cameraId;
-        characteristics = state.characteristics;
-        streamMap = state.streamMap;
-        selectedSize = state.selectedSize;
-        selectedFps = state.selectedFps;
-        selectedFpsRange = state.selectedFpsRange;
-        maxFrameDurationNs = state.maxFrameDurationNs;
-    }
-
-    private void restoreFailedCameraSwitch(CameraState previous, String message) {
-        switchingCamera = false;
-        rollbackCameraState = null;
-        restoreCameraState(previous);
-        if (!configurePreviewBufferSize(selectedSize)) {
-            notifyError(message + " " + context.getString(R.string.camera_preview_1080p_unavailable));
-            return;
-        }
-        stillCapture.recreateImageReader(selectedSize);
-        try {
-            if (device == null && !closing) openSelectedDevice();
-        } catch (Exception reopenError) {
-            notifyError(message + " " + context.getString(R.string.camera_previous_reopen_failed_format, reopenError.getMessage()));
-            return;
-        }
-        notifyError(message + " " + context.getString(R.string.camera_switch_reverted));
-    }
-
-    private void handleCameraOpenFailure(String message) {
-        if (switchingCamera && rollbackCameraState != null) {
-            CameraState previous = rollbackCameraState;
-            restoreFailedCameraSwitch(previous, message);
-        } else {
-            notifyError(message);
-        }
-    }
-
-    private String findBackCamera() throws CameraAccessException { return lensCatalog.findBackCamera(); }
 
     public List<Size> getSupportedVideoSizes() {
         return videoCapabilities().getSupportedVideoSizes(characteristics, streamMap);
@@ -554,6 +362,40 @@ public final class CameraController implements CameraStillCaptureController.Host
 
 
 
+
+    @Override public Context deviceContext() { return context; }
+    @Override public CameraManager deviceManager() { return manager; }
+    @Override public CameraLensCatalog lensCatalog() { return lensCatalog; }
+    @Override public CameraVideoCapabilities videoCapabilities() { return videoCapabilities(); }
+    @Override public String cameraId() { return cameraId; }
+    @Override public void setCameraId(String value) { cameraId = value; }
+    @Override public CameraCharacteristics characteristics() { return characteristics; }
+    @Override public void setCharacteristics(CameraCharacteristics value) { characteristics = value; }
+    @Override public StreamConfigurationMap streamMap() { return streamMap; }
+    @Override public void setStreamMap(StreamConfigurationMap value) { streamMap = value; }
+    @Override public Size selectedSize() { return selectedSize; }
+    @Override public void setSelectedSize(Size value) { selectedSize = value; }
+    @Override public int selectedFrameRate() { return selectedFps; }
+    @Override public void setSelectedFrameRate(int value) { selectedFps = value; }
+    @Override public Range<Integer> selectedFrameRateRange() { return selectedFpsRange; }
+    @Override public void setSelectedFrameRateRange(Range<Integer> value) { selectedFpsRange = value; }
+    @Override public long maximumFrameDurationNs() { return maxFrameDurationNs; }
+    @Override public void setMaximumFrameDurationNs(long value) { maxFrameDurationNs = value; }
+    @Override public CameraDevice device() { return device; }
+    @Override public void setDevice(CameraDevice value) { device = value; }
+    @Override public CameraCaptureSession session() { return session; }
+    @Override public void setSession(CameraCaptureSession value) { session = value; }
+    @Override public void clearCaptureRequest() { request = null; }
+    @Override public boolean isClosing() { return closing; }
+    @Override public boolean isRecording() { return recordingController.isRecording(); }
+    @Override public boolean configurePreviewBufferSize(Size size) {
+        return previewController.configurePreviewBufferSize(size);
+    }
+    @Override public void startStillCaptureWorker() { stillCapture.start(); }
+    @Override public void createStillImageReader(Size size) { stillCapture.createImageReader(size); }
+    @Override public void recreateStillImageReader(Size size) { stillCapture.recreateImageReader(size); }
+    @Override public void notifyDeviceError(String message) { notifyError(message); }
+
     @Override public Context previewContext() { return context; }
     @Override public SurfaceHolder previewHolder() { return previewHolder; }
     @Override public Surface previewSurface() { return previewSurface; }
@@ -574,9 +416,8 @@ public final class CameraController implements CameraStillCaptureController.Host
         session = configured;
         request = previewRequest;
         applyCurrentRequest();
-        if (switchingCamera) {
-            switchingCamera = false;
-            rollbackCameraState = null;
+        if (deviceLifecycle.isSwitchingCamera()) {
+            deviceLifecycle.onSwitchReady();
         }
         if (listener != null) listener.onReady();
     }
@@ -586,7 +427,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         if (switchingCamera) {
             device.close();
             device = null;
-            handleCameraOpenFailure(context.getString(R.string.camera_preview_config_failed));
+            deviceLifecycle.handleCameraOpenFailure(context.getString(R.string.camera_preview_config_failed));
         } else {
             notifyError(context.getString(R.string.camera_preview_config_failed));
         }
@@ -597,7 +438,7 @@ public final class CameraController implements CameraStillCaptureController.Host
                 device.close();
                 device = null;
             }
-            handleCameraOpenFailure(message);
+            deviceLifecycle.handleCameraOpenFailure(message);
         } else {
             notifyError(message);
         }
