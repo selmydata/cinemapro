@@ -489,6 +489,132 @@ public final class MainActivity extends Activity implements ExposureControlContr
                 .show();
     }
 
+    private void chooseLook() {
+        if (!cameraReady()) return;
+        int[] supported = camera.supportedEffectModes();
+        List<String> labels = new ArrayList<>();
+        List<String> details = new ArrayList<>();
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_OFF,
+                "STANDARD", "No additional Camera2 color effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_MONO,
+                "MONO", "Monochrome camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_SEPIA,
+                "SEPIA", "Warm sepia camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_AQUA,
+                "AQUA", "Aqua-toned camera effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE,
+                "NEGATIVE", "Inverted colors");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE,
+                "SOLARIZE", "Solarized color effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE,
+                "POSTERIZE", "Reduced color levels");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD,
+                "BLACKBOARD", "High-contrast blackboard effect");
+        addLookOption(labels, details, supported, CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD,
+                "WHITEBOARD", "High-contrast whiteboard effect");
+        if (labels.isEmpty()) {
+            unsupported("Camera color effects");
+            return;
+        }
+        showOptionPanel("LOOK", labels.toArray(new String[0]), details.toArray(new String[0]),
+                look, value -> {
+                    look = value;
+                    applyLook();
+                    refresh();
+                });
+    }
+
+    private void addLookOption(List<String> labels, List<String> details, int[] supported,
+            int mode, String label, String detail) {
+        if (contains(supported, mode)) {
+            labels.add(label);
+            details.add(detail + " · Camera2");
+        }
+    }
+
+    private void applyLook() {
+        if (camera == null) return;
+        int mode;
+        switch (look) {
+            case "MONO": mode = CaptureRequest.CONTROL_EFFECT_MODE_MONO; break;
+            case "SEPIA": mode = CaptureRequest.CONTROL_EFFECT_MODE_SEPIA; break;
+            case "AQUA": mode = CaptureRequest.CONTROL_EFFECT_MODE_AQUA; break;
+            case "NEGATIVE": mode = CaptureRequest.CONTROL_EFFECT_MODE_NEGATIVE; break;
+            case "SOLARIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_SOLARIZE; break;
+            case "POSTERIZE": mode = CaptureRequest.CONTROL_EFFECT_MODE_POSTERIZE; break;
+            case "BLACKBOARD": mode = CaptureRequest.CONTROL_EFFECT_MODE_BLACKBOARD; break;
+            case "WHITEBOARD": mode = CaptureRequest.CONTROL_EFFECT_MODE_WHITEBOARD; break;
+            default: mode = CaptureRequest.CONTROL_EFFECT_MODE_OFF; look = "STANDARD";
+        }
+        if (contains(camera.supportedEffectModes(), mode)) {
+            camera.setColorEffectMode(mode);
+        } else {
+            look = "STANDARD";
+            camera.setColorEffectMode(CaptureRequest.CONTROL_EFFECT_MODE_OFF);
+        }
+    }
+
+    private void chooseLens() {
+        if (!cameraReady()) return;
+        if (camera.isRecording()) {
+            Toast.makeText(this, "Stop recording before switching cameras.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<String> ids = camera.getAvailableLensIds();
+        if (ids.isEmpty()) {
+            unsupported("Camera discovery");
+            return;
+        }
+        String[] choices = new String[ids.size()];
+        String[] details = new String[ids.size()];
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
+            choices[i] = camera.getLensLabel(id);
+            details[i] = camera.getLensDetails(id);
+        }
+        String originalId = camera.getCurrentCameraId();
+        int originalIndex = ids.indexOf(originalId);
+        String original = originalIndex >= 0 ? choices[originalIndex] : camera.getCurrentLensLabel();
+
+        showOptionPanel("LENS DISCOVERY", choices, details, original, value -> {
+            int index = indexOf(choices, value);
+            if (index < 0) return;
+            String nextId = ids.get(index);
+            if (nextId.equals(camera.getCurrentCameraId())) {
+                lens = camera.getLensLabel(nextId);
+                refresh();
+                return;
+            }
+            if (camera.switchCamera(nextId)) {
+                lens = camera.getLensLabel(nextId);
+                preferences.edit().putString(PREF_CAMERA_ID, nextId).apply();
+                status.setText("SWITCHING CAMERA");
+                refresh();
+            } else if (restoringOptionPanel) {
+                deferredLensRestoreId = nextId;
+            } else {
+                Toast.makeText(this, "Camera switch is unavailable while another switch is active.",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private String compactLensDetails(String details) {
+        if (details == null || details.isEmpty()) return "Camera2 optical metadata unavailable";
+        String[] lines = details.split("\\n");
+        StringBuilder summary = new StringBuilder();
+        for (int i = 2; i < lines.length && i < 6; i++) {
+            if (summary.length() > 0) summary.append("  ·  ");
+            summary.append(lines[i].trim());
+        }
+        return summary.length() == 0 ? "Camera2 optical metadata available" : summary.toString();
+    }
+
+    private boolean contains(int[] values, int target) {
+        for (int value : values) if (value == target) return true;
+        return false;
+    }
+
     @Override public boolean cameraReady() {
         if (camera == null || selectedSize == null) {
             Toast.makeText(this, "Camera is still initializing.", Toast.LENGTH_SHORT).show();
