@@ -9,7 +9,6 @@ import android.os.Bundle;
 import android.os.Build;
 import android.view.SurfaceView;
 import android.view.View;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -27,7 +26,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     private CameraController camera;
     private CameraSessionController cameraSessionController;
     private MediaWorkspaceController mediaWorkspaceController;
-    private ControlTileController controls;
+    private CameraControlsPanelController controlsPanelController;
     private WorkspacePanelController workspacePanelController;
     private PreviewLayoutController previewLayoutController;
     private CameraReadoutController cameraReadoutController;
@@ -45,7 +44,6 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         getWindow().setFlags(1024, 1024);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
-        controls = new ControlTileController(this);
         mediaWorkspaceController = new MediaWorkspaceController(this);
         previewLayoutController = new PreviewLayoutController(this);
         cameraReadoutController = new CameraReadoutController(this, this);
@@ -53,6 +51,9 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         videoModeController = new VideoModeController(preferences, this);
         exposureControlController = new ExposureControlController(this);
+        controlsPanelController = new CameraControlsPanelController(this, videoModeController,
+                exposureControlController);
+        controlsPanelController.bind();
         workspacePanelController = new WorkspacePanelController(this);
         preview = findViewById(R.id.camera_preview);
         cameraSessionController = new CameraSessionController(this, this);
@@ -64,18 +65,6 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         adjustPreviewBounds());
-
-        controls.bind(R.id.resolution_control, "RESOLUTION", videoModeController.getResolution(), videoModeController::chooseResolution);
-        controls.bind(R.id.fps_control, "FPS", videoModeController.getFrameRateLabel(), videoModeController::chooseFrameRate);
-        controls.bind(R.id.look_control, "LOOK", videoModeController.getLook(), videoModeController::chooseLook);
-        controls.bind(R.id.aspect_control, "ASPECT", videoModeController.getAspectRatio(), videoModeController::chooseAspectRatio);
-        controls.bind(R.id.lens_control, "LENS", videoModeController.getLens(), videoModeController::chooseLens);
-        controls.bind(R.id.iso_control, "ISO", exposureControlController.iso(), exposureControlController::chooseIso);
-        controls.bind(R.id.wb_control, "WB", exposureControlController.whiteBalance(), exposureControlController::chooseWhiteBalance);
-        controls.bind(R.id.shutter_control, "SHUTTER", exposureControlController.shutter(), exposureControlController::chooseShutter);
-        controls.bind(R.id.focus_control, "FOCUS", exposureControlController.focus(), exposureControlController::chooseFocus);
-        controls.bind(R.id.ev_control, "EV", exposureControlController.exposureCompensationLabel(), exposureControlController::chooseExposureCompensation);
-        controls.bind(R.id.ae_lock_control, "AE LOCK", exposureControlController.aeLockLabel(), exposureControlController::chooseAeLock);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> workspacePanelController.showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -92,19 +81,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public void refresh() {
-        controls.setValue(R.id.resolution_control, videoModeController.getResolution());
-        controls.setValue(R.id.fps_control, videoModeController.getFrameRateLabel());
-        controls.setValue(R.id.look_control, videoModeController.getLook());
-        controls.setValue(R.id.aspect_control, videoModeController.getAspectRatio());
-        controls.setValue(R.id.lens_control, videoModeController.getLens());
-        controls.setValue(R.id.iso_control, exposureControlController.iso());
-        controls.setValue(R.id.wb_control, exposureControlController.whiteBalance());
-        controls.setValue(R.id.shutter_control, exposureControlController.shutter());
-        controls.setValue(R.id.focus_control, exposureControlController.focus());
-        controls.setValue(R.id.ev_control, exposureControlController.exposureCompensationLabel());
-        controls.setValue(R.id.ae_lock_control, exposureControlController.aeLockLabel());
+        controlsPanelController.refresh();
     }
-
     @Override public void onReadoutTick() {
         recordingUiController.updateReadouts();
     }
@@ -170,24 +148,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public String currentControlValue(String title) {
-        int id;
-        switch (title.toUpperCase(Locale.US)) {
-            case "ASPECT RATIO": id = R.id.aspect_control; break;
-            case "ISO": id = R.id.iso_control; break;
-            case "RESOLUTION": id = R.id.resolution_control; break;
-            case "FRAME RATE": id = R.id.fps_control; break;
-            case "LENS DISCOVERY": id = R.id.lens_control; break;
-            case "SHUTTER SPEED": id = R.id.shutter_control; break;
-            case "LOOK": id = R.id.look_control; break;
-            case "FOCUS": id = R.id.focus_control; break;
-            case "WHITE BALANCE": id = R.id.wb_control; break;
-            case "EXPOSURE": id = R.id.ev_control; break;
-            case "AE LOCK": id = R.id.ae_lock_control; break;
-            default: return "";
-        }
-        return ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).getText().toString();
+        return controlsPanelController.valueForTitle(title);
     }
-
     @Override public String currentPanelChoice(String title, String[] choices, String fallback) {
         if ("RESOLUTION".equals(title) || "FRAME RATE".equals(title)
                 || "LENS DISCOVERY".equals(title)) {
