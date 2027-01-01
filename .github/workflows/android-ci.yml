@@ -6,9 +6,11 @@ on:
       - main
       - refactor/agent-camera-session
       - refactor/split-mainactivity
+      - ui/sony-menu-revamp
   pull_request:
     branches:
       - main
+      - ui/sony-menu-revamp
   workflow_dispatch:
 
 permissions:
