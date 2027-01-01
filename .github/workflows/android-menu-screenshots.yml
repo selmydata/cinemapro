@@ -235,9 +235,6 @@ jobs:
           timeout 20s adb -s "$ANDROID_SERIAL" shell ls -la /sdcard/Pictures/CinemaPro-CI || true
           timeout 90s adb -s "$ANDROID_SERIAL" pull \
             /sdcard/Pictures/CinemaPro-CI/. "$OUTPUT_DIR/" || true
-          timeout 30s adb -s "$ANDROID_SERIAL" pull \
-            /sdcard/Download/CinemaPro-CI/index.tsv "$OUTPUT_DIR/index.tsv" || true
-
           SCREENSHOT_COUNT="$(find "$OUTPUT_DIR" -type f -name '*.png' | wc -l | tr -d ' ')"
           echo "Retrieved $SCREENSHOT_COUNT UI screenshots."
           find "$OUTPUT_DIR" -maxdepth 1 -type f -printf '%f\n' || true
@@ -245,6 +242,20 @@ jobs:
             echo "::error::Expected at least seven menu interaction screenshots."
             exit 1
           fi
+
+          # Build the manifest on the runner. MediaStore Downloads access is
+          # not required for screenshot capture, and differs across API levels.
+          {
+            printf 'file\tinteraction\n'
+            for image in "$OUTPUT_DIR"/*.png; do
+              [[ -f "$image" ]] || continue
+              filename="$(basename "$image")"
+              label="${filename#??-}"
+              label="${label%.png}"
+              label="${label//-/ }"
+              printf '%s\t%s\n' "$filename" "$label"
+            done
+          } > "$OUTPUT_DIR/index.tsv"
           test -s "$OUTPUT_DIR/index.tsv"
           cat "$OUTPUT_DIR/index.tsv"
 
