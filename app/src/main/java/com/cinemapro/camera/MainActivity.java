@@ -122,16 +122,16 @@ public final class MainActivity extends Activity {
                         adjustPreviewBounds());
 
         controls.bind(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
-        setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
-        setControl(R.id.look_control, "LOOK", look, this::chooseLook);
-        setControl(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
-        setControl(R.id.lens_control, "LENS", lens, this::chooseLens);
-        setControl(R.id.iso_control, "ISO", iso, this::chooseIso);
-        setControl(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
-        setControl(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
-        setControl(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
-        setControl(R.id.ev_control, "EV", evLabel, this::chooseExposureCompensation);
-        setControl(R.id.ae_lock_control, "AE LOCK", aeLockLabel(), this::chooseAeLock);
+        controls.bind(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
+        controls.bind(R.id.look_control, "LOOK", look, this::chooseLook);
+        controls.bind(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
+        controls.bind(R.id.lens_control, "LENS", lens, this::chooseLens);
+        controls.bind(R.id.iso_control, "ISO", iso, this::chooseIso);
+        controls.bind(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
+        controls.bind(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
+        controls.bind(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
+        controls.bind(R.id.ev_control, "EV", evLabel, this::chooseExposureCompensation);
+        controls.bind(R.id.ae_lock_control, "AE LOCK", aeLockLabel(), this::chooseAeLock);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -169,16 +169,16 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         controls.setValue(R.id.resolution_control, resolution);
-        update(R.id.fps_control, fps);
-        update(R.id.look_control, look);
-        update(R.id.aspect_control, aspectRatio);
-        update(R.id.lens_control, lens);
-        update(R.id.iso_control, iso);
-        update(R.id.wb_control, wb);
-        update(R.id.shutter_control, shutter);
-        update(R.id.focus_control, focus);
-        update(R.id.ev_control, evLabel);
-        update(R.id.ae_lock_control, aeLockLabel());
+        controls.setValue(R.id.fps_control, fps);
+        controls.setValue(R.id.look_control, look);
+        controls.setValue(R.id.aspect_control, aspectRatio);
+        controls.setValue(R.id.lens_control, lens);
+        controls.setValue(R.id.iso_control, iso);
+        controls.setValue(R.id.wb_control, wb);
+        controls.setValue(R.id.shutter_control, shutter);
+        controls.setValue(R.id.focus_control, focus);
+        controls.setValue(R.id.ev_control, evLabel);
+        controls.setValue(R.id.ae_lock_control, aeLockLabel());
     }
 
     private void requestStartupPermissions() {
