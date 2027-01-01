@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - refactor/split-mainactivity
   pull_request:
     branches:
       - main
