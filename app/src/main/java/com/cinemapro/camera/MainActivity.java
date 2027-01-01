@@ -27,18 +27,13 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host, CameraReadoutController.Host {
+public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
     private static final String PREFS = "cinema_camera_settings";
-    private static final String PREF_VIDEO_SIZE = "video_size";
-    private static final String PREF_FPS = "video_fps";
     private static final String PREF_PROJECT_NAME = "project_name";
     private static final String PREF_AUDIO_ENABLED = "audio_enabled";
-    private static final String PREF_CAMERA_ID = "camera_id";
-    private static final String PREF_FOCUS = "focus_mode";
-    private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
     private CameraController camera;
     private CameraSessionController cameraSessionController;
@@ -50,22 +45,13 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private PreviewLayoutController previewLayoutController;
     private ClipReelController clipReelController;
     private CameraReadoutController cameraReadoutController;
+    private VideoModeController videoModeController;
+    private ExposureControlController exposureControlController;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
-    private Size selectedSize;
 
-    private String resolution = "AUTO";
-    private String fps = "AUTO";
-    private String iso = "AUTO";
-    private String shutter = "AUTO";
-    private String wb = "AUTO";
-    private String lens = "1×";
-    private String look = "STANDARD";
-    private String focus = "AF";
-    private String aspectRatio = "16:9";
     private boolean previewSurfaceReady;
-    private boolean initializedCameraMode;
     private boolean recording;
     private boolean audioEnabled = true;
     private long recordingStartedAtMs;
@@ -84,7 +70,8 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         cameraReadoutController = new CameraReadoutController(this, this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
-        aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
+        videoModeController = new VideoModeController(preferences, this);
+        exposureControlController = new ExposureControlController(this);
         preview = findViewById(R.id.camera_preview);
         cameraSessionController = new CameraSessionController(this, this);
         status = findViewById(R.id.status_text);
@@ -94,17 +81,17 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         adjustPreviewBounds());
 
-        controls.bind(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
-        controls.bind(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
-        controls.bind(R.id.look_control, "LOOK", look, this::chooseLook);
-        controls.bind(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
-        controls.bind(R.id.lens_control, "LENS", lens, this::chooseLens);
-        controls.bind(R.id.iso_control, "ISO", iso, this::chooseIso);
-        controls.bind(R.id.wb_control, "WB", wb, this::chooseWhiteBalance);
-        controls.bind(R.id.shutter_control, "SHUTTER", shutter, this::chooseShutter);
-        controls.bind(R.id.focus_control, "FOCUS", focus, this::chooseFocus);
-        controls.bind(R.id.ev_control, "EV", evLabel, this::chooseExposureCompensation);
-        controls.bind(R.id.ae_lock_control, "AE LOCK", aeLockLabel(), this::chooseAeLock);
+        controls.bind(R.id.resolution_control, "RESOLUTION", videoModeController.getResolution(), videoModeController::chooseResolution);
+        controls.bind(R.id.fps_control, "FPS", videoModeController.getFrameRateLabel(), videoModeController::chooseFrameRate);
+        controls.bind(R.id.look_control, "LOOK", videoModeController.getLook(), videoModeController::chooseLook);
+        controls.bind(R.id.aspect_control, "ASPECT", videoModeController.getAspectRatio(), videoModeController::chooseAspectRatio);
+        controls.bind(R.id.lens_control, "LENS", videoModeController.getLens(), videoModeController::chooseLens);
+        controls.bind(R.id.iso_control, "ISO", exposureControlController.iso(), exposureControlController::chooseIso);
+        controls.bind(R.id.wb_control, "WB", exposureControlController.whiteBalance(), exposureControlController::chooseWhiteBalance);
+        controls.bind(R.id.shutter_control, "SHUTTER", exposureControlController.shutter(), exposureControlController::chooseShutter);
+        controls.bind(R.id.focus_control, "FOCUS", exposureControlController.focus(), exposureControlController::chooseFocus);
+        controls.bind(R.id.ev_control, "EV", exposureControlController.exposureCompensationLabel(), exposureControlController::chooseExposureCompensation);
+        controls.bind(R.id.ae_lock_control, "AE LOCK", exposureControlController.aeLockLabel(), exposureControlController::chooseAeLock);
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
@@ -121,17 +108,17 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     @Override public void refresh() {
-        controls.setValue(R.id.resolution_control, resolution);
-        controls.setValue(R.id.fps_control, fps);
-        controls.setValue(R.id.look_control, look);
-        controls.setValue(R.id.aspect_control, aspectRatio);
-        controls.setValue(R.id.lens_control, lens);
-        controls.setValue(R.id.iso_control, iso);
-        controls.setValue(R.id.wb_control, wb);
-        controls.setValue(R.id.shutter_control, shutter);
-        controls.setValue(R.id.focus_control, focus);
-        controls.setValue(R.id.ev_control, evLabel);
-        controls.setValue(R.id.ae_lock_control, aeLockLabel());
+        controls.setValue(R.id.resolution_control, videoModeController.getResolution());
+        controls.setValue(R.id.fps_control, videoModeController.getFrameRateLabel());
+        controls.setValue(R.id.look_control, videoModeController.getLook());
+        controls.setValue(R.id.aspect_control, videoModeController.getAspectRatio());
+        controls.setValue(R.id.lens_control, videoModeController.getLens());
+        controls.setValue(R.id.iso_control, exposureControlController.iso());
+        controls.setValue(R.id.wb_control, exposureControlController.whiteBalance());
+        controls.setValue(R.id.shutter_control, exposureControlController.shutter());
+        controls.setValue(R.id.focus_control, exposureControlController.focus());
+        controls.setValue(R.id.ev_control, exposureControlController.exposureCompensationLabel());
+        controls.setValue(R.id.ae_lock_control, exposureControlController.aeLockLabel());
     }
 
     @Override public void onReadoutTick() {
@@ -150,7 +137,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             for (CinemaMediaItem item : mediaRepository.query()) if (item.video) videos++;
             clipNumberText = String.format(Locale.US, "%03d", videos + 1);
         }
-        cameraReadoutController.render(recording, recordingStartedAtMs, parseFps(),
+        cameraReadoutController.render(recording, recordingStartedAtMs, videoModeController.parseFrameRate(),
                 clipNumberText);
     }
 
@@ -960,13 +947,9 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
     private LinearLayout activeOptionPanel;
     private String activePanelOriginal;
-    private int evSteps;
-    private String evLabel = "0 EV";
-    private boolean aeLocked;
     private String activePanelSelected;
     private String activePanelIso;
     private String activePanelShutter;
-    private String deferredLensRestoreId;
     private boolean restoringOptionPanel;
     private java.util.function.Consumer<String> activePanelResult;
 
