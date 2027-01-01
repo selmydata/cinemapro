@@ -144,16 +144,10 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls.setValue(R.id.ae_lock_control, aeLockLabel());
     }
 
-    private boolean canReadCinemaMedia() {
-        return Build.VERSION.SDK_INT >= 29
-                || checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
-                == PackageManager.PERMISSION_GRANTED;
-    }
-
     private void updateReadouts() {
         String clipNumberText = null;
         TextView clipNumber = findViewById(R.id.clip_number);
-        if (clipNumber != null && canReadCinemaMedia() && !recording) {
+        if (clipNumber != null && mediaRepository.canRead() && !recording) {
             int videos = 0;
             for (CinemaMediaItem item : mediaRepository.query()) if (item.video) videos++;
             clipNumberText = String.format(Locale.US, "%03d", videos + 1);
@@ -1157,7 +1151,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void showClips() {
-        if (!canReadCinemaMedia()) {
+        if (!mediaRepository.canRead()) {
             requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
                     REQUEST_STORAGE_PERMISSION);
             return;
@@ -1175,7 +1169,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         LinearLayout reel = findViewById(R.id.clip_reel);
         HorizontalScrollView reelScroll = findViewById(R.id.clip_reel_scroll);
         if (reel == null || reelScroll == null) return;
-        if (!canReadCinemaMedia()) {
+        if (!mediaRepository.canRead()) {
             clipReelController.render(reel, reelScroll, Collections.emptyList(),
                     "STORAGE PERMISSION REQUIRED");
             return;
