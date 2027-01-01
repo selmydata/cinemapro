@@ -15,8 +15,8 @@ import java.util.List;
 final class ClipReelController {
     interface Host {
         int dp(float value);
-        Bitmap loadMediaThumbnail(MainActivity.MediaItem item);
-        void openMediaItem(MainActivity.MediaItem item);
+        Bitmap loadMediaThumbnail(CinemaMediaItem item);
+        void openMediaItem(CinemaMediaItem item);
     }
 
     private final Host host;
@@ -26,7 +26,7 @@ final class ClipReelController {
     }
 
     void render(LinearLayout reel, HorizontalScrollView reelScroll,
-            List<MainActivity.MediaItem> items, String emptyMessage) {
+            List<CinemaMediaItem> items, String emptyMessage) {
         reel.removeAllViews();
         if (emptyMessage != null) {
             addEmptyState(reel, emptyMessage);
@@ -49,7 +49,7 @@ final class ClipReelController {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
     }
 
-    private void addItem(LinearLayout reel, MainActivity.MediaItem item) {
+    private void addItem(LinearLayout reel, CinemaMediaItem item) {
         FrameLayout tile = new FrameLayout(reel.getContext());
         tile.setBackgroundColor(0xFF22262A);
         tile.setContentDescription(item.name);
