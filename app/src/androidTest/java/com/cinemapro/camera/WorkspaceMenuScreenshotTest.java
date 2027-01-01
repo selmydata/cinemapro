@@ -52,7 +52,7 @@ public final class WorkspaceMenuScreenshotTest {
 
         try (ActivityScenario<MainActivity> scenario =
                      ActivityScenario.launch(MainActivity.class)) {
-            instrumentation.waitForIdleSync();
+            SystemClock.sleep(150L);
             screenshots.capture("00-camera-workspace");
 
             scenario.onActivity(activity -> {
@@ -126,7 +126,7 @@ public final class WorkspaceMenuScreenshotTest {
             screenshots.capture("04-experimental-toggle-on");
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-            instrumentation.waitForIdleSync();
+            SystemClock.sleep(120L);
             awaitMenu(scenario, "Menu");
             screenshots.capture("05-back-to-main-menu");
 
@@ -138,7 +138,7 @@ public final class WorkspaceMenuScreenshotTest {
             screenshots.capture("06-tutorial-page");
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-            instrumentation.waitForIdleSync();
+            SystemClock.sleep(120L);
             awaitMenu(scenario, "Menu");
             screenshots.capture("07-tutorial-back-to-menu");
 
@@ -230,8 +230,9 @@ public final class WorkspaceMenuScreenshotTest {
         }
 
         void capture(String label) throws Exception {
-            instrumentation.waitForIdleSync();
-            SystemClock.sleep(100L);
+            // Do not wait for an idle message queue: a live camera preview can
+            // keep frame callbacks pending continuously while remaining healthy.
+            SystemClock.sleep(120L);
             Bitmap bitmap = instrumentation.getUiAutomation().takeScreenshot();
             assertNotNull("Android could not capture screenshot: " + label, bitmap);
             assertTrue("Screenshot should be landscape: " + label,
