@@ -47,7 +47,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /** Camera2 preview, capability discovery, and MediaRecorder video capture. */
-public final class CameraController implements CameraStillCaptureController.Host, CameraRecordingController.Host {
+public final class CameraController implements CameraStillCaptureController.Host, CameraRecordingController.Host, CameraCaptureSettings.Host {
     public interface Listener {
         void onReady();
         void onError(String message);
@@ -63,6 +63,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     private CameraVideoCapabilities videoCapabilities;
     private final CameraStillCaptureController stillCapture;
     private final CameraRecordingController recordingController;
+    private final CameraCaptureSettings captureSettings;
     private CameraDevice device;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
@@ -77,21 +78,11 @@ public final class CameraController implements CameraStillCaptureController.Host
     private boolean previewBufferReady;
     private CameraState rollbackCameraState;
     private boolean switchingCamera;
-    private int exposureCompensation;
-    private boolean aeLock;
 
     private Size selectedSize;
     private int selectedFps = 30;
     private Range<Integer> selectedFpsRange;
-    private int iso = 400;
-    private long exposureNs = 1_000_000_000L / 48;
-    private boolean manualIso;
-    private boolean manualExposure;
-    private int whiteBalanceMode = CaptureRequest.CONTROL_AWB_MODE_AUTO;
     private long maxFrameDurationNs;
-    private boolean manualFocus;
-    private float focusDistance;
-    private int colorEffectMode = CaptureRequest.CONTROL_EFFECT_MODE_OFF;
 
 
     private static final class CameraState {
@@ -122,6 +113,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         lensCatalog = new CameraLensCatalog(this.context, manager);
         stillCapture = new CameraStillCaptureController(this);
         recordingController = new CameraRecordingController(this);
+        captureSettings = new CameraCaptureSettings(this);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
@@ -420,74 +412,37 @@ public final class CameraController implements CameraStillCaptureController.Host
     public boolean isRecording() { return recordingController.isRecording(); }
     public boolean isCaptureSessionReady() { return device != null && session != null; }
 
-    private boolean supportsManualSensor() {
-        if (characteristics == null) return false;
-        int[] capabilities = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
-        if (capabilities == null) return false;
-        for (int capability : capabilities) {
-            if (capability == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public boolean supportsManualIso() {
-        return supportsManualSensor()
-                && characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) != null;
-    }
-    public boolean supportsManualExposure() {
-        return supportsManualSensor()
-                && characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) != null;
-    }
-    public Range<Integer> isoRange() {
-        return characteristics == null ? null : characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
-    }
-    public Range<Long> exposureRange() {
-        return characteristics == null ? null : characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
-    }
-    public int[] supportedAwbModes() {
-        int[] modes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
-        return modes == null ? new int[0] : modes;
-    }
-    public int[] supportedEffectModes() {
-        int[] modes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS);
-        return modes == null ? new int[]{CaptureRequest.CONTROL_EFFECT_MODE_OFF} : modes;
-    }
-    public boolean supportsManualFocus() {
-        if (characteristics == null) return false;
-        Float distance = characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
-        int[] modes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
-        return distance != null && distance > 0f && modes != null;
-    }
-    public float minimumFocusDistance() {
-        Float distance = characteristics == null ? null
-                : characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
-        return distance == null ? 0f : distance;
-    }
+    public boolean supportsManualIso() { return captureSettings.supportsManualIso(); }
+    public boolean supportsManualExposure() { return captureSettings.supportsManualExposure(); }
+    public Range<Integer> isoRange() { return captureSettings.isoRange(); }
+    public Range<Long> exposureRange() { return captureSettings.exposureRange(); }
+    public int[] supportedAwbModes() { return captureSettings.supportedAwbModes(); }
+    public int[] supportedEffectModes() { return captureSettings.supportedEffectModes(); }
+    public boolean supportsManualFocus() { return captureSettings.supportsManualFocus(); }
+    public float minimumFocusDistance() { return captureSettings.minimumFocusDistance(); }
 
     public void setManualFocus(boolean enabled, float distanceDiopters) {
-        manualFocus = enabled;
-        focusDistance = Math.max(0f, Math.min(minimumFocusDistance(), distanceDiopters));
+        captureSettings.setManualFocus(enabled, distanceDiopters);
         applyCurrentRequest();
     }
+
     public void setColorEffectMode(int mode) {
-        colorEffectMode = mode;
+        captureSettings.setColorEffectMode(mode);
         applyCurrentRequest();
     }
 
     public void setManualIso(boolean enabled, int value) {
-        manualIso = enabled;
-        iso = value;
+        captureSettings.setManualIso(enabled, value);
         applyCurrentRequest();
     }
+
     public void setManualExposure(boolean enabled, long valueNs) {
-        manualExposure = enabled;
-        exposureNs = valueNs;
+        captureSettings.setManualExposure(enabled, valueNs);
         applyCurrentRequest();
     }
+
     public void setWhiteBalanceMode(int mode) {
-        whiteBalanceMode = mode;
+        captureSettings.setWhiteBalanceMode(mode);
         applyCurrentRequest();
     }
 
@@ -554,86 +509,33 @@ public final class CameraController implements CameraStillCaptureController.Host
     }
 
     public Range<Integer> exposureCompensationRange() {
-        return characteristics == null ? null
-                : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+        return captureSettings.exposureCompensationRange();
     }
 
     public float exposureCompensationStep() {
-        android.util.Rational step = characteristics == null ? null
-                : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
-        return step == null ? 0f : step.floatValue();
+        return captureSettings.exposureCompensationStep();
     }
 
     public boolean supportsExposureCompensation() {
-        Range<Integer> range = exposureCompensationRange();
-        return range != null && range.getLower() < range.getUpper() && exposureCompensationStep() > 0f;
+        return captureSettings.supportsExposureCompensation();
     }
 
     public boolean supportsAeLock() {
-        return characteristics != null && Boolean.TRUE.equals(
-                characteristics.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE));
+        return captureSettings.supportsAeLock();
     }
 
     public void setExposureCompensation(int steps) {
-        exposureCompensation = steps;
+        captureSettings.setExposureCompensation(steps);
         applyCurrentRequest();
     }
 
     public void setAeLock(boolean locked) {
-        aeLock = locked;
+        captureSettings.setAeLock(locked);
         applyCurrentRequest();
     }
 
     private void applySettings(CaptureRequest.Builder builder) {
-        builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
-        builder.set(CaptureRequest.CONTROL_AWB_MODE, whiteBalanceMode);
-
-        int[] afModes = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
-        if (afModes != null) {
-            for (int mode : afModes) {
-                if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) {
-                    builder.set(CaptureRequest.CONTROL_AF_MODE, mode);
-                    break;
-                }
-            }
-        }
-
-        boolean manual = manualIso || manualExposure;
-        builder.set(CaptureRequest.CONTROL_AE_MODE, manual ? CaptureRequest.CONTROL_AE_MODE_OFF : CaptureRequest.CONTROL_AE_MODE_ON);
-        if (manual && supportsManualIso()) {
-            Range<Integer> range = isoRange();
-            builder.set(CaptureRequest.SENSOR_SENSITIVITY, clamp(iso, range));
-        }
-        if (manual && supportsManualExposure()) {
-            Range<Long> range = exposureRange();
-            long selectedExposure = clamp(exposureNs, range);
-            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, selectedExposure);
-            long frameDuration = Math.max(1_000_000_000L / Math.max(1, selectedFps), selectedExposure);
-            if (maxFrameDurationNs > 0L) {
-                frameDuration = Math.min(frameDuration, maxFrameDurationNs);
-            }
-            builder.set(CaptureRequest.SENSOR_FRAME_DURATION, frameDuration);
-        }
-        if (!manual && supportsExposureCompensation()) {
-            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
-                    clamp(exposureCompensation, exposureCompensationRange()));
-        }
-        if (supportsAeLock()) builder.set(CaptureRequest.CONTROL_AE_LOCK, !manual && aeLock);
-        builder.set(CaptureRequest.CONTROL_EFFECT_MODE, colorEffectMode);
-        if (manualFocus && supportsManualFocus()) {
-            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
-            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDistance);
-        }
-        if (selectedFpsRange != null) {
-            builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selectedFpsRange);
-        }
-    }
-
-    private static int clamp(int value, Range<Integer> range) {
-        return Math.max(range.getLower(), Math.min(range.getUpper(), value));
-    }
-    private static long clamp(long value, Range<Long> range) {
-        return Math.max(range.getLower(), Math.min(range.getUpper(), value));
+        captureSettings.applyTo(builder);
     }
 
     private void applyCurrentRequest() {
@@ -737,6 +639,12 @@ public final class CameraController implements CameraStillCaptureController.Host
 
 
 
+
+    @Override public CameraCharacteristics captureSettingsCharacteristics() { return characteristics; }
+    @Override public int captureSettingsFrameRate() { return selectedFps; }
+    @Override public Range<Integer> captureSettingsFrameRateRange() { return selectedFpsRange; }
+    @Override public long captureSettingsMaximumFrameDurationNs() { return maxFrameDurationNs; }
+
     @Override public Context recordingContext() { return context; }
     @Override public CameraDevice recordingDevice() { return device; }
     @Override public CameraCaptureSession recordingSession() { return session; }
@@ -773,7 +681,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public CaptureRequest.Builder captureRequest() { return request; }
     @Override public boolean captureIsRecording() { return recordingController.isRecordingActive(); }
     @Override public boolean captureIsRecordingStarting() { return recordingController.isStarting(); }
-    @Override public boolean captureIsManualFocus() { return manualFocus; }
+    @Override public boolean captureIsManualFocus() { return captureSettings.isManualFocus(); }
     @Override public void applyCaptureSettings(CaptureRequest.Builder builder) { applySettings(builder); }
     @Override public int captureOutputOrientation() { return getOutputOrientation(); }
     @Override public void notifyCaptureCameraError(String message) { notifyError(message); }
