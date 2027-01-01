@@ -59,6 +59,7 @@ public final class CameraController {
 
     private final Context context;
     private final CameraManager manager;
+    private final LensDiscovery lensDiscovery;
     private CameraDevice device;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
@@ -128,6 +129,7 @@ public final class CameraController {
     public CameraController(Context context) {
         this.context = context.getApplicationContext();
         manager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
+        lensDiscovery = new LensDiscovery(manager);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
@@ -224,6 +226,16 @@ public final class CameraController {
         }
     }
 
+    /** Returns all exposed cameras plus physical-only cameras nested in logical devices. */
+    public List<LensDiscovery.LensInfo> getLensInventory() {
+        try {
+            return lensDiscovery.discover();
+        } catch (CameraAccessException e) {
+            android.util.Log.e("CinemaProCamera", "Lens inventory discovery failed", e);
+            return Collections.emptyList();
+        }
+    }
+
     public String getCurrentCameraId() {
         return cameraId;
     }
@@ -252,7 +264,9 @@ public final class CameraController {
             }
             if (optics.length() == 0) optics.append(context.getString(R.string.lens_camera));
             return side + " · " + optics + " · ID " + id;
-        } catch (CameraAccessException e) {
+        } catch (Exception e) {
+            android.util.Log.w("CinemaProCamera",
+                    "Unable to read lens label for camera " + id, e);
             return context.getString(R.string.lens_camera_id_format, id);
         }
     }
