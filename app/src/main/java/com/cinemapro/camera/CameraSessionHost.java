@@ -20,6 +20,7 @@ final class CameraSessionHost implements CameraSessionController.Host,
 
     private CameraController camera;
     private boolean previewSurfaceReady;
+    private boolean reportFullSensorStatusWhenReady;
 
     CameraSessionHost(Activity activity, CameraSettingsStore settings) {
         this.activity = activity;
@@ -80,18 +81,24 @@ final class CameraSessionHost implements CameraSessionController.Host,
         this.camera = camera;
         videoModes.setCamera(camera);
         if (camera != null) {
-            camera.setFullSensorFramingEnabled(
-                    settings.menuToggleEnabled("full_sensor_framing"));
+            boolean enabled = settings.menuToggleEnabled("full_sensor_framing");
+            camera.setFullSensorFramingEnabled(enabled);
+            reportFullSensorStatusWhenReady = enabled;
         }
     }
 
     void setFullSensorFramingEnabled(boolean enabled) {
+        reportFullSensorStatusWhenReady = enabled;
         if (camera != null) camera.setFullSensorFramingEnabled(enabled);
         adjustPreviewBounds();
     }
 
     @Override public void onCameraSessionReady() {
         cameraReady.onCameraSessionReady();
+        if (reportFullSensorStatusWhenReady && camera != null) {
+            reportFullSensorStatusWhenReady = false;
+            Toast.makeText(activity, camera.getFullSensorPreviewStatus(), Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override public void onCameraSessionError(String message) {

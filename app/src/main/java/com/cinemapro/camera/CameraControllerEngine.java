@@ -78,11 +78,17 @@ final class CameraControllerEngine {
 
     void onRecordingSessionConfigureFailed() {
         if (state.selectedSize == null || !previewController.isFullSensorPreviewActive()) return;
+        previewController.setFullSensorFallbackReason(
+                "Camera2 could not combine the wider preview with the recorder output.");
         previewController.configurePreviewBufferSize(state.selectedSize, false);
     }
 
     boolean isFullSensorPreviewActive() {
         return previewController.isFullSensorPreviewActive();
+    }
+
+    String getFullSensorPreviewStatus() {
+        return previewController.getFullSensorPreviewStatus();
     }
 
     double getPreviewAspectRatio() {
@@ -186,6 +192,8 @@ final class CameraControllerEngine {
         if (!previewController.isFullSensorPreviewActive() || state.selectedSize == null
                 || state.device == null || state.closing) return false;
         if (!previewController.configurePreviewBufferSize(state.selectedSize, false)) return false;
+        previewController.setFullSensorFallbackReason(
+                "Camera2 rejected the wider preview stream combination.");
         if (previewController.isBufferReady()) previewController.startPreview();
         return true;
     }

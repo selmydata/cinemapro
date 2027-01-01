@@ -132,6 +132,9 @@ public final class CameraController {
     public double getPreviewAspectRatio() {
         return engine.getPreviewAspectRatio();
     }
+    public String getFullSensorPreviewStatus() {
+        return engine.getFullSensorPreviewStatus();
+    }
     public void captureStill() { engine.captureStill(); }
     public void startRecording(boolean withAudio) { engine.startRecording(withAudio); }
     public void stopRecording() { engine.stopRecording(); }
