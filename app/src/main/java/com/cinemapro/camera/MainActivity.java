@@ -8,7 +8,6 @@ import android.graphics.Bitmap;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
-import android.os.Handler;
 import android.os.SystemClock;
 import android.os.Build;
 import android.util.Range;
@@ -28,7 +27,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host {
+public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host, CameraReadoutController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -70,15 +69,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private boolean recording;
     private boolean audioEnabled = true;
     private long recordingStartedAtMs;
-    private final Handler uiHandler = new Handler();
-    private final Runnable timecodeTicker = new Runnable() {
-        @Override public void run() {
-            updateReadouts();
-            if (recording) uiHandler.postDelayed(this, 200L);
-        }
-    };
-
-
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setFlags(1024, 1024);
@@ -91,7 +81,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         clipGalleryController = new ClipGalleryController(this, this);
         previewLayoutController = new PreviewLayoutController(this);
         clipReelController = new ClipReelController(this);
-        cameraReadoutController = new CameraReadoutController(this);
+        cameraReadoutController = new CameraReadoutController(this, this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -142,6 +132,14 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls.setValue(R.id.focus_control, focus);
         controls.setValue(R.id.ev_control, evLabel);
         controls.setValue(R.id.ae_lock_control, aeLockLabel());
+    }
+
+    @Override public void onReadoutTick() {
+        updateReadouts();
+    }
+
+    @Override public boolean isRecordingForReadout() {
+        return recording;
     }
 
     private void updateReadouts() {
@@ -204,7 +202,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             refresh();
         }
         status.setText("CAMERA ERROR");
-        uiHandler.removeCallbacks(timecodeTicker);
+        cameraReadoutController.stopTicker();
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
