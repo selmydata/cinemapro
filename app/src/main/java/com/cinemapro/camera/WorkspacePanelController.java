@@ -117,10 +117,6 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
         return host.isAudioRecordingEnabled();
     }
 
-    @Override public boolean isAudioRecordingEnabled() {
-        return host.isAudioRecordingEnabled();
-    }
-
     @Override public boolean isToggleEnabled(String key) {
         return host.menuToggleEnabled(key);
     }
