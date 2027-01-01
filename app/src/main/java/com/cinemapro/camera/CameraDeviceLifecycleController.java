@@ -87,6 +87,11 @@ final class CameraDeviceLifecycleController {
         return switchingCamera;
     }
 
+    void onSwitchReady() {
+        switchingCamera = false;
+        rollbackCameraState = null;
+    }
+
     void open(String preferredCameraId) {
         try {
             List<String> availableIds = host.lensCatalog().getAvailableLensIds();
