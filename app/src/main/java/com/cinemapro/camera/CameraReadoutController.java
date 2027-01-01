@@ -4,17 +4,40 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.SystemClock;
-import android.view.View;
+import android.os.Handler;
 import android.widget.TextView;
 
 import java.util.Locale;
 
 /** Renders camera HUD readouts and the record-button label from activity state. */
 final class CameraReadoutController {
-    private final Activity activity;
+    interface Host {
+        void onReadoutTick();
+        boolean isRecordingForReadout();
+    }
 
-    CameraReadoutController(Activity activity) {
+    private final Activity activity;
+    private final Host host;
+    private final Handler tickerHandler = new Handler();
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            host.onReadoutTick();
+            if (host.isRecordingForReadout()) tickerHandler.postDelayed(this, 200L);
+        }
+    };
+
+    CameraReadoutController(Activity activity, Host host) {
         this.activity = activity;
+        this.host = host;
+    }
+
+    void startTicker() {
+        tickerHandler.removeCallbacks(ticker);
+        tickerHandler.post(ticker);
+    }
+
+    void stopTicker() {
+        tickerHandler.removeCallbacks(ticker);
     }
 
     void render(boolean recording, long recordingStartedAtMs, int fps, String clipNumber) {
