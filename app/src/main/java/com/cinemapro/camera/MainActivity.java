@@ -1389,15 +1389,15 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView back = panelText("‹", 27, "#E8B64C");
+        TextView back = optionPanelController.panelText("‹", 27, "#E8B64C");
         back.setGravity(Gravity.CENTER);
         back.setOnClickListener(v -> closeOptionPanel());
         header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
-        TextView title = panelText("PROJECT SETTINGS", 12, "#E8E8E8");
+        TextView title = optionPanelController.panelText("PROJECT SETTINGS", 12, "#E8E8E8");
         header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
         activeOptionPanel.addView(header);
 
-        TextView label = panelText("PROJECT NAME", 8, "#858A90");
+        TextView label = optionPanelController.panelText("PROJECT NAME", 8, "#858A90");
         label.setPadding(dp(8), dp(8), 0, dp(4));
         activeOptionPanel.addView(label);
         EditText name = new EditText(this);
@@ -1417,9 +1417,9 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         activeOptionPanel.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cancel = panelButton("CANCEL");
+        TextView cancel = optionPanelController.panelButton("CANCEL");
         cancel.setOnClickListener(v -> closeOptionPanel());
-        TextView set = panelButton("SET");
+        TextView set = optionPanelController.panelButton("SET");
         set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
         set.setOnClickListener(v -> {
             String value = name.getText().toString().trim();
