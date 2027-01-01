@@ -3,7 +3,6 @@ package com.cinemapro.camera;
 import android.app.Activity;
 import android.util.Size;
 import android.view.Gravity;
-import android.view.SurfaceView;
 import android.view.View;
 import android.widget.FrameLayout;
 
@@ -16,11 +15,11 @@ final class PreviewLayoutController {
         this.activity = activity;
     }
 
-    void adjustPreviewBounds(Size selectedSize, SurfaceView preview, double targetAspectRatio) {
+    void adjustPreviewBounds(Size selectedSize, View preview, double targetAspectRatio) {
         adjustPreviewBounds(selectedSize, preview, targetAspectRatio, false, 0d);
     }
 
-    void adjustPreviewBounds(Size selectedSize, SurfaceView preview, double targetAspectRatio,
+    void adjustPreviewBounds(Size selectedSize, View preview, double targetAspectRatio,
             boolean fullSensorFraming, double fullSensorAspectRatio) {
         if (selectedSize == null || preview == null) return;
         FrameLayout container = activity.findViewById(R.id.viewfinder_container);
