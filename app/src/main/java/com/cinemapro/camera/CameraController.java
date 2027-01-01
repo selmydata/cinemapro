@@ -741,8 +741,6 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public CameraDevice recordingDevice() { return device; }
     @Override public CameraCaptureSession recordingSession() { return session; }
     @Override public void setRecordingSession(CameraCaptureSession value) { session = value; }
-    @Override public CaptureRequest.Builder recordingRequest() { return request; }
-    @Override public void setRecordingRequest(CaptureRequest.Builder value) { request = value; }
     @Override public Surface recordingPreviewSurface() { return previewSurface; }
     @Override public Surface recordingImageSurface() { return stillCapture.surface(); }
     @Override public Size recordingSelectedSize() { return selectedSize; }
@@ -772,9 +770,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public CameraDevice captureDevice() { return device; }
     @Override public CameraCharacteristics captureCharacteristics() { return characteristics; }
     @Override public CameraCaptureSession captureSession() { return session; }
-    @Override public void setCaptureSession(CameraCaptureSession value) { session = value; }
     @Override public CaptureRequest.Builder captureRequest() { return request; }
-    @Override public void setCaptureRequest(CaptureRequest.Builder value) { request = value; }
     @Override public boolean captureIsRecording() { return recordingController.isRecordingActive(); }
     @Override public boolean captureIsRecordingStarting() { return recordingController.isStarting(); }
     @Override public boolean captureIsManualFocus() { return manualFocus; }
