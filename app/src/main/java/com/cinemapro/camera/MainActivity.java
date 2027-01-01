@@ -27,6 +27,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     private CameraReadoutController cameraReadoutController;
     private RecordingUiController recordingUiController;
     private CameraReadyCoordinator cameraReadyCoordinator;
+    private CameraActivityLifecycleController lifecycleController;
     private VideoModeController videoModeController;
     private ExposureControlController exposureControlController;
     private SurfaceView preview;
@@ -60,6 +61,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
                 mediaWorkspaceController, videoModeController);
         cameraReadyCoordinator = new CameraReadyCoordinator(videoModeController,
                 exposureControlController, cameraSessionController, this);
+        lifecycleController = new CameraActivityLifecycleController(this, permissionFlowController,
+                cameraSessionController, recordingUiController, mediaWorkspaceController);
         ((TextView) findViewById(R.id.project_title)).setText(
                 preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
@@ -344,22 +347,16 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
 
     @Override protected void onResume() {
         super.onResume();
-        if (permissionFlowController.hasCameraPermission()) {
-            cameraSessionController.openIfReady();
-        }
-        recordingUiController.updateReadouts();
-        mediaWorkspaceController.refreshClipSummary();
+        lifecycleController.onResume();
     }
 
     @Override protected void onPause() {
-        recordingUiController.onPause();
-        cameraSessionController.close();
+        lifecycleController.onPause();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
-        recordingUiController.onDestroy();
-        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        lifecycleController.onDestroy();
         super.onDestroy();
     }
 }
