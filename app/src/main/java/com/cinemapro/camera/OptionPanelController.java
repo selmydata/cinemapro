@@ -151,7 +151,7 @@ final class OptionPanelController {
         }
     }
 
-    private TextView panelText(String text, int size, String color) {
+    TextView panelText(String text, int size, String color) {
         TextView view = new TextView(activity);
         view.setText(text);
         view.setTextSize(size);
@@ -159,7 +159,7 @@ final class OptionPanelController {
         return view;
     }
 
-    private TextView panelButton(String text) {
+    TextView panelButton(String text) {
         TextView view = panelText(text, 11, "#BFC1C4");
         view.setGravity(Gravity.CENTER);
         view.setBackgroundColor(Color.rgb(5, 6, 7));
