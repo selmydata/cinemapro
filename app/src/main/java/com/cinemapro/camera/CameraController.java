@@ -123,6 +123,18 @@ public final class CameraController {
     public boolean configurePreviewBufferSize(Size videoSize) {
         return engine.configurePreviewBufferSize(videoSize);
     }
+    public void setFullSensorFramingEnabled(boolean enabled) {
+        engine.setFullSensorFramingEnabled(enabled);
+    }
+    public boolean isFullSensorPreviewActive() {
+        return engine.isFullSensorPreviewActive();
+    }
+    public double getPreviewAspectRatio() {
+        return engine.getPreviewAspectRatio();
+    }
+    public String getFullSensorPreviewStatus() {
+        return engine.getFullSensorPreviewStatus();
+    }
     public void captureStill() { engine.captureStill(); }
     public void startRecording(boolean withAudio) { engine.startRecording(withAudio); }
     public void stopRecording() { engine.stopRecording(); }

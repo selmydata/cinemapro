@@ -46,8 +46,8 @@ final class CameraOptionsHost implements VideoModeController.Host, ExposureContr
     }
 
     @Override public void adjustVideoPreviewBounds() {
-        previewLayout.adjustPreviewBounds(videoModes.getSelectedSize(),
-                activity.findViewById(R.id.camera_preview), videoModes.getSelectedAspectRatio());
+        // Preserve experimental preview framing when the output aspect ratio changes.
+        cameraSession.adjustPreviewBounds();
     }
 
     @Override public void onVideoFrameRateChanged() {

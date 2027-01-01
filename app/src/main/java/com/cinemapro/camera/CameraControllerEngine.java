@@ -59,6 +59,42 @@ final class CameraControllerEngine {
         return previewController.configurePreviewBufferSize(size);
     }
 
+    void setFullSensorFramingEnabled(boolean enabled) {
+        if (state.fullSensorFramingEnabled == enabled) return;
+        state.fullSensorFramingEnabled = enabled;
+        if (state.device == null || state.session == null || state.selectedSize == null
+                || recordingController.isRecording() || recordingController.isStarting()) return;
+        CameraCaptureSession previous = state.session;
+        try { previous.stopRepeating(); } catch (Exception ignored) { }
+        previous.close();
+        state.session = null;
+        state.request = null;
+        if (!previewController.configurePreviewBufferSize(state.selectedSize)) {
+            notifyError(state.context.getString(R.string.camera_preview_1080p_unavailable));
+            return;
+        }
+        if (previewController.isBufferReady()) previewController.startPreview();
+    }
+
+    void onRecordingSessionConfigureFailed() {
+        if (state.selectedSize == null || !previewController.isFullSensorPreviewActive()) return;
+        previewController.setFullSensorFallbackReason(
+                "Camera2 could not combine the wider preview with the recorder output.");
+        previewController.configurePreviewBufferSize(state.selectedSize, false);
+    }
+
+    boolean isFullSensorPreviewActive() {
+        return previewController.isFullSensorPreviewActive();
+    }
+
+    String getFullSensorPreviewStatus() {
+        return previewController.getFullSensorPreviewStatus();
+    }
+
+    double getPreviewAspectRatio() {
+        return previewController.getPreviewAspectRatio();
+    }
+
     void captureStill() {
         stillCapture.captureStill();
     }
@@ -106,6 +142,18 @@ final class CameraControllerEngine {
             configured.close();
             return;
         }
+        if (!previewController.isConfiguredForRequestedMode()) {
+            configured.close();
+            state.session = null;
+            state.request = null;
+            if (state.selectedSize == null
+                    || !previewController.configurePreviewBufferSize(state.selectedSize)) {
+                notifyError(state.context.getString(R.string.camera_preview_1080p_unavailable));
+                return;
+            }
+            if (previewController.isBufferReady()) previewController.startPreview();
+            return;
+        }
         state.session = configured;
         state.request = previewRequest;
         requestController.applyCurrentRequest();
@@ -116,6 +164,7 @@ final class CameraControllerEngine {
     void onPreviewSessionConfigureFailed(CameraDevice expected) {
         if (state.device != expected || state.closing) return;
         state.session = null;
+        if (retryStandardPreviewAfterFullSensorFailure()) return;
         if (deviceLifecycle.isSwitchingCamera()) {
             state.device.close();
             state.device = null;
@@ -127,6 +176,7 @@ final class CameraControllerEngine {
     }
 
     void onPreviewSessionStartFailed(CameraDevice expected, String message) {
+        if (retryStandardPreviewAfterFullSensorFailure()) return;
         if (deviceLifecycle.isSwitchingCamera()) {
             if (state.device != null) {
                 state.device.close();
@@ -136,6 +186,16 @@ final class CameraControllerEngine {
         } else {
             notifyError(message);
         }
+    }
+
+    private boolean retryStandardPreviewAfterFullSensorFailure() {
+        if (!previewController.isFullSensorPreviewActive() || state.selectedSize == null
+                || state.device == null || state.closing) return false;
+        if (!previewController.configurePreviewBufferSize(state.selectedSize, false)) return false;
+        previewController.setFullSensorFallbackReason(
+                "Camera2 rejected the wider preview stream combination.");
+        if (previewController.isBufferReady()) previewController.startPreview();
+        return true;
     }
 
     void notifyError(String message) {

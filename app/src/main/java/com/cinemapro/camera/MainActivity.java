@@ -20,6 +20,7 @@ public final class MainActivity extends Activity {
         CameraSettingsStore settings = new CameraSettingsStore(this);
         workspaceHost = new CameraWorkspaceHost(this, settings);
         sessionHost = new CameraSessionHost(this, settings);
+        workspaceHost.setCameraSessionHost(sessionHost);
         CameraOptionsHost optionsHost = new CameraOptionsHost(this, settings);
 
         VideoModeController videoModes = new VideoModeController(settings.preferences(), optionsHost);

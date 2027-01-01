@@ -23,6 +23,12 @@ final class CameraPreviewSessionHost implements CameraPreviewSessionController.H
     @Override public Surface previewSurface() { return state.previewSurface; }
     @Override public Surface stillCaptureSurface() { return engine.stillCapture.surface(); }
     @Override public StreamConfigurationMap previewStreamMap() { return state.streamMap; }
+    @Override public boolean isFullSensorFramingEnabled() {
+        return state.fullSensorFramingEnabled;
+    }
+    @Override public double previewSensorAspectRatio() {
+        return engine.lensCatalog.getSensorAspectRatio(state.characteristics);
+    }
     @Override public CameraDevice previewDevice() { return state.device; }
     @Override public CameraCaptureSession previewSession() { return state.session; }
     @Override public boolean isPreviewRecording() { return engine.recordingController.isRecording(); }

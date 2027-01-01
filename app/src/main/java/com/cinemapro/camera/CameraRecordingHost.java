@@ -23,6 +23,9 @@ final class CameraRecordingHost implements CameraRecordingController.Host {
     @Override public CameraCaptureSession recordingSession() { return state.session; }
     @Override public void setRecordingSession(CameraCaptureSession value) { state.session = value; }
     @Override public void setRecordingRequest(CaptureRequest.Builder value) { state.request = value; }
+    @Override public void onRecordingSessionConfigureFailed() {
+        engine.onRecordingSessionConfigureFailed();
+    }
     @Override public Surface recordingPreviewSurface() { return state.previewSurface; }
     @Override public Surface recordingImageSurface() { return engine.stillCapture.surface(); }
     @Override public Size recordingSelectedSize() { return state.selectedSize; }

@@ -33,6 +33,7 @@ final class CameraEngineState {
     int selectedFps = 30;
     Range<Integer> selectedFpsRange;
     long maxFrameDurationNs;
+    boolean fullSensorFramingEnabled;
 
     CameraEngineState(Context context) {
         this.context = context.getApplicationContext();

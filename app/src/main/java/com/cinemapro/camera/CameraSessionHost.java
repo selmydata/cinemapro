@@ -20,6 +20,7 @@ final class CameraSessionHost implements CameraSessionController.Host,
 
     private CameraController camera;
     private boolean previewSurfaceReady;
+    private boolean reportFullSensorStatusWhenReady;
 
     CameraSessionHost(Activity activity, CameraSettingsStore settings) {
         this.activity = activity;
@@ -79,10 +80,25 @@ final class CameraSessionHost implements CameraSessionController.Host,
     @Override public void setCamera(CameraController camera) {
         this.camera = camera;
         videoModes.setCamera(camera);
+        if (camera != null) {
+            boolean enabled = settings.menuToggleEnabled("full_sensor_framing");
+            camera.setFullSensorFramingEnabled(enabled);
+            reportFullSensorStatusWhenReady = enabled;
+        }
+    }
+
+    void setFullSensorFramingEnabled(boolean enabled) {
+        reportFullSensorStatusWhenReady = enabled;
+        if (camera != null) camera.setFullSensorFramingEnabled(enabled);
+        adjustPreviewBounds();
     }
 
     @Override public void onCameraSessionReady() {
         cameraReady.onCameraSessionReady();
+        if (reportFullSensorStatusWhenReady && camera != null) {
+            reportFullSensorStatusWhenReady = false;
+            Toast.makeText(activity, camera.getFullSensorPreviewStatus(), Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override public void onCameraSessionError(String message) {
@@ -152,8 +168,11 @@ final class CameraSessionHost implements CameraSessionController.Host,
     }
 
     @Override public void adjustPreviewBounds() {
+        boolean fullSensorActive = camera != null && camera.isFullSensorPreviewActive();
+        double fullSensorAspect = fullSensorActive ? camera.getPreviewAspectRatio() : 0d;
         previewLayout.adjustPreviewBounds(videoModes.getSelectedSize(),
-                activity.findViewById(R.id.camera_preview), videoModes.getSelectedAspectRatio());
+                activity.findViewById(R.id.camera_preview), videoModes.getSelectedAspectRatio(),
+                fullSensorActive, fullSensorAspect);
     }
 
     @Override public void updateCameraReadouts() {
