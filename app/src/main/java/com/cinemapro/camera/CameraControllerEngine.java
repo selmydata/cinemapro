@@ -1,0 +1,144 @@
+package com.cinemapro.camera;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraDevice;
+import android.util.Size;
+import android.view.SurfaceHolder;
+
+/** Composition root and lifecycle coordinator for the independent camera features. */
+final class CameraControllerEngine {
+    final CameraEngineState state;
+    final CameraLensCatalog lensCatalog;
+    final CameraVideoCapabilities videoCapabilities;
+    final CameraStillCaptureController stillCapture;
+    final CameraRecordingController recordingController;
+    final CameraCaptureSettings captureSettings;
+    final CameraPreviewSessionController previewController;
+    final CameraDeviceLifecycleController deviceLifecycle;
+    final CameraCaptureRequestController requestController;
+    final CameraVideoModeController videoModeController;
+
+    CameraControllerEngine(android.content.Context context) {
+        state = new CameraEngineState(context);
+        lensCatalog = new CameraLensCatalog(state.context, state.manager);
+        videoCapabilities = new CameraVideoCapabilities();
+        captureSettings = new CameraCaptureSettings(new CameraCaptureSettingsHost(state));
+        stillCapture = new CameraStillCaptureController(new CameraStillCaptureHost(this));
+        recordingController = new CameraRecordingController(new CameraRecordingHost(this));
+        previewController = new CameraPreviewSessionController(new CameraPreviewSessionHost(this));
+        deviceLifecycle = new CameraDeviceLifecycleController(new CameraDeviceLifecycleHost(this));
+        requestController = new CameraCaptureRequestController(this);
+        videoModeController = new CameraVideoModeController(state, videoCapabilities,
+                previewController, stillCapture, recordingController, requestController);
+    }
+
+    void open(SurfaceHolder holder, String preferredCameraId, CameraController.Listener callback) {
+        state.previewHolder = holder;
+        state.previewSurface = holder == null ? null : holder.getSurface();
+        state.listener = callback;
+        state.closing = false;
+        if (state.context.checkSelfPermission(Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            callback.onError(state.context.getString(R.string.camera_permission_missing));
+            return;
+        }
+        deviceLifecycle.open(preferredCameraId);
+    }
+
+    void onPreviewSurfaceChanged(int width, int height) {
+        previewController.onPreviewSurfaceChanged(width, height);
+    }
+
+    void startPreview() {
+        previewController.startPreview();
+    }
+
+    boolean configurePreviewBufferSize(Size size) {
+        return previewController.configurePreviewBufferSize(size);
+    }
+
+    void captureStill() {
+        stillCapture.captureStill();
+    }
+
+    void startRecording(boolean withAudio) {
+        recordingController.startRecording(withAudio);
+    }
+
+    void stopRecording() {
+        recordingController.stopRecording();
+    }
+
+    boolean isRecording() {
+        return recordingController.isRecording();
+    }
+
+    boolean isCaptureSessionReady() {
+        return state.device != null && state.session != null;
+    }
+
+    int outputOrientation() {
+        return CameraOutputOrientation.calculate(state.context, state.characteristics);
+    }
+
+    void close() {
+        state.closing = true;
+        recordingController.close();
+        if (state.session != null) {
+            state.session.close();
+            state.session = null;
+        }
+        if (state.device != null) {
+            state.device.close();
+            state.device = null;
+        }
+        state.request = null;
+        stillCapture.close(state.context.getString(R.string.frame_grab_cancelled));
+        previewController.reset();
+        deviceLifecycle.cancel();
+    }
+
+    void onPreviewSessionConfigured(CameraDevice expected, CameraCaptureSession configured,
+            android.hardware.camera2.CaptureRequest.Builder previewRequest) {
+        if (state.device != expected || state.closing) {
+            configured.close();
+            return;
+        }
+        state.session = configured;
+        state.request = previewRequest;
+        requestController.applyCurrentRequest();
+        if (deviceLifecycle.isSwitchingCamera()) deviceLifecycle.onSwitchReady();
+        if (state.listener != null) state.listener.onReady();
+    }
+
+    void onPreviewSessionConfigureFailed(CameraDevice expected) {
+        if (state.device != expected || state.closing) return;
+        state.session = null;
+        if (deviceLifecycle.isSwitchingCamera()) {
+            state.device.close();
+            state.device = null;
+            deviceLifecycle.handleCameraOpenFailure(
+                    state.context.getString(R.string.camera_preview_config_failed));
+        } else {
+            notifyError(state.context.getString(R.string.camera_preview_config_failed));
+        }
+    }
+
+    void onPreviewSessionStartFailed(CameraDevice expected, String message) {
+        if (deviceLifecycle.isSwitchingCamera()) {
+            if (state.device != null) {
+                state.device.close();
+                state.device = null;
+            }
+            deviceLifecycle.handleCameraOpenFailure(message);
+        } else {
+            notifyError(message);
+        }
+    }
+
+    void notifyError(String message) {
+        if (state.listener != null) state.listener.onError(message);
+    }
+}
