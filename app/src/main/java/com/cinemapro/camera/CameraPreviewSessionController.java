@@ -20,6 +20,8 @@ final class CameraPreviewSessionController {
         Surface previewSurface();
         Surface stillCaptureSurface();
         StreamConfigurationMap previewStreamMap();
+        boolean isFullSensorFramingEnabled();
+        double previewSensorAspectRatio();
         CameraDevice previewDevice();
         CameraCaptureSession previewSession();
         boolean isPreviewRecording();
@@ -35,6 +37,8 @@ final class CameraPreviewSessionController {
     private final Host host;
     private Size requestedPreviewBufferSize;
     private boolean previewBufferReady;
+    private boolean fullSensorPreviewActive;
+    private boolean configuredFullSensorMode;
 
     CameraPreviewSessionController(Host host) {
         this.host = host;
@@ -46,11 +50,46 @@ final class CameraPreviewSessionController {
         if (holder == null || map == null || videoSize == null) return false;
         Size[] previewSizes = map.getOutputSizes(SurfaceHolder.class);
         if (previewSizes == null || previewSizes.length == 0) return false;
-        double targetRatio = (double) videoSize.getWidth() / videoSize.getHeight();
+        double videoRatio = (double) videoSize.getWidth() / videoSize.getHeight();
+        boolean requestedFullSensor = host.isFullSensorFramingEnabled();
+        double sensorRatio = host.previewSensorAspectRatio();
+        Size best = null;
+        fullSensorPreviewActive = false;
+
+        if (requestedFullSensor && sensorRatio > 0d && Double.isFinite(sensorRatio)) {
+            Size sensorCandidate = findBestPreviewSize(previewSizes, sensorRatio);
+            if (sensorCandidate != null) {
+                double candidateRatio = (double) sensorCandidate.getWidth()
+                        / sensorCandidate.getHeight();
+                double relativeDelta = Math.abs(candidateRatio - sensorRatio) / sensorRatio;
+                if (relativeDelta <= 0.015d) {
+                    best = sensorCandidate;
+                    fullSensorPreviewActive = true;
+                }
+            }
+        }
+        if (best == null) best = findBestPreviewSize(previewSizes, videoRatio);
+        if (best == null) {
+            requestedPreviewBufferSize = null;
+            previewBufferReady = false;
+            fullSensorPreviewActive = false;
+            return false;
+        }
+
+        configuredFullSensorMode = requestedFullSensor;
+        requestedPreviewBufferSize = best;
+        android.graphics.Rect frame = holder.getSurfaceFrame();
+        previewBufferReady = frame.width() == best.getWidth()
+                && frame.height() == best.getHeight();
+        if (!previewBufferReady) holder.setFixedSize(best.getWidth(), best.getHeight());
+        return true;
+    }
+
+    private Size findBestPreviewSize(Size[] candidates, double targetRatio) {
         Size best = null;
         double bestRatioDelta = Double.MAX_VALUE;
         long bestArea = -1L;
-        for (Size candidate : previewSizes) {
+        for (Size candidate : candidates) {
             if (candidate.getWidth() > 1920 || candidate.getHeight() > 1080) continue;
             double ratio = (double) candidate.getWidth() / candidate.getHeight();
             double delta = Math.abs(ratio - targetRatio);
@@ -62,22 +101,25 @@ final class CameraPreviewSessionController {
                 bestArea = area;
             }
         }
-        if (best == null) {
-            requestedPreviewBufferSize = null;
-            previewBufferReady = false;
-            return false;
-        }
-
-        requestedPreviewBufferSize = best;
-        android.graphics.Rect frame = holder.getSurfaceFrame();
-        previewBufferReady = frame.width() == best.getWidth()
-                && frame.height() == best.getHeight();
-        if (!previewBufferReady) holder.setFixedSize(best.getWidth(), best.getHeight());
-        return true;
+        return best;
     }
 
     boolean isBufferReady() {
         return previewBufferReady;
+    }
+
+    boolean isFullSensorPreviewActive() {
+        return fullSensorPreviewActive;
+    }
+
+    boolean isConfiguredForRequestedMode() {
+        return configuredFullSensorMode == host.isFullSensorFramingEnabled();
+    }
+
+    double getPreviewAspectRatio() {
+        return requestedPreviewBufferSize == null ? 0d
+                : (double) requestedPreviewBufferSize.getWidth()
+                        / requestedPreviewBufferSize.getHeight();
     }
 
     void onPreviewSurfaceChanged(int width, int height) {
@@ -127,5 +169,7 @@ final class CameraPreviewSessionController {
     void reset() {
         requestedPreviewBufferSize = null;
         previewBufferReady = false;
+        fullSensorPreviewActive = false;
+        configuredFullSensorMode = false;
     }
 }

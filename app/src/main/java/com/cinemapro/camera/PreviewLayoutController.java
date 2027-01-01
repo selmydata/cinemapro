@@ -7,15 +7,17 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.widget.FrameLayout;
 
-/** Owns preview surface sizing and the aspect-ratio guide/mask layout. */
+/** Owns preview surface sizing and framing guides for standard and full-sensor preview modes. */
 final class PreviewLayoutController {
     private final Activity activity;
+    private FullSensorFramingOverlayView fullSensorOverlay;
 
     PreviewLayoutController(Activity activity) {
         this.activity = activity;
     }
 
-    void adjustPreviewBounds(Size selectedSize, SurfaceView preview, double targetAspectRatio) {
+    void adjustPreviewBounds(Size selectedSize, SurfaceView preview, double targetAspectRatio,
+            boolean fullSensorFraming, double fullSensorAspectRatio) {
         if (selectedSize == null || preview == null) return;
         FrameLayout container = activity.findViewById(R.id.viewfinder_container);
         if (container == null) return;
@@ -26,17 +28,61 @@ final class PreviewLayoutController {
                 - container.getPaddingTop() - container.getPaddingBottom();
         if (availableWidth <= 0 || availableHeight <= 0) return;
 
-        double sourceRatio = (double) selectedSize.getWidth() / selectedSize.getHeight();
+        double recordingRatio = (double) selectedSize.getWidth() / selectedSize.getHeight();
+        double previewRatio = fullSensorFraming && fullSensorAspectRatio > 0d
+                ? fullSensorAspectRatio : recordingRatio;
         int previewWidth = availableWidth;
-        int previewHeight = (int) Math.round(previewWidth / sourceRatio);
+        int previewHeight = (int) Math.round(previewWidth / previewRatio);
         if (previewHeight > availableHeight) {
             previewHeight = availableHeight;
-            previewWidth = (int) Math.round(previewHeight * sourceRatio);
+            previewWidth = (int) Math.round(previewHeight * previewRatio);
         }
 
         preview.setLayoutParams(new FrameLayout.LayoutParams(
                 previewWidth, previewHeight, Gravity.CENTER));
         updateAspectFraming(previewWidth, previewHeight, targetAspectRatio);
+
+        View top = activity.findViewById(R.id.aspect_mask_top);
+        View bottom = activity.findViewById(R.id.aspect_mask_bottom);
+        View left = activity.findViewById(R.id.aspect_mask_left);
+        View right = activity.findViewById(R.id.aspect_mask_right);
+
+        if (fullSensorFraming && fullSensorAspectRatio > 0d) {
+            setMaskVisibility(top, View.GONE);
+            setMaskVisibility(bottom, View.GONE);
+            setMaskVisibility(left, View.GONE);
+            setMaskVisibility(right, View.GONE);
+
+            FullSensorFramingOverlayView overlay = ensureFullSensorOverlay(container);
+            if (overlay != null) {
+                int previewLeft = container.getPaddingLeft()
+                        + Math.max(0, (availableWidth - previewWidth) / 2);
+                int previewTop = container.getPaddingTop()
+                        + Math.max(0, (availableHeight - previewHeight) / 2);
+                overlay.configure(previewLeft, previewTop, previewWidth, previewHeight,
+                        recordingRatio, targetAspectRatio);
+                overlay.setVisibility(View.VISIBLE);
+            }
+        } else if (fullSensorOverlay != null) {
+            fullSensorOverlay.setVisibility(View.GONE);
+        }
+    }
+
+    private FullSensorFramingOverlayView ensureFullSensorOverlay(FrameLayout container) {
+        if (fullSensorOverlay != null) return fullSensorOverlay;
+        View guides = activity.findViewById(R.id.frame_lines);
+        if (guides == null) return null;
+
+        fullSensorOverlay = new FullSensorFramingOverlayView(activity);
+        fullSensorOverlay.setClickable(false);
+        fullSensorOverlay.setFocusable(false);
+        int guideIndex = container.indexOfChild(guides);
+        if (guideIndex < 0) guideIndex = container.getChildCount();
+        container.addView(fullSensorOverlay, guideIndex,
+                new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT));
+        return fullSensorOverlay;
     }
 
     private void updateAspectFraming(int previewWidth, int previewHeight, double targetRatio) {
@@ -64,6 +110,10 @@ final class PreviewLayoutController {
         setAspectMask(bottom, previewWidth, verticalInset, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         setAspectMask(left, horizontalInset, previewHeight, Gravity.LEFT | Gravity.CENTER_VERTICAL);
         setAspectMask(right, horizontalInset, previewHeight, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+    }
+
+    private void setMaskVisibility(View mask, int visibility) {
+        if (mask != null) mask.setVisibility(visibility);
     }
 
     private void setAspectMask(View mask, int width, int height, int gravity) {

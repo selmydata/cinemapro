@@ -59,6 +59,31 @@ final class CameraControllerEngine {
         return previewController.configurePreviewBufferSize(size);
     }
 
+    void setFullSensorFramingEnabled(boolean enabled) {
+        if (state.fullSensorFramingEnabled == enabled) return;
+        state.fullSensorFramingEnabled = enabled;
+        if (state.device == null || state.session == null || state.selectedSize == null
+                || recordingController.isRecording() || recordingController.isStarting()) return;
+        CameraCaptureSession previous = state.session;
+        try { previous.stopRepeating(); } catch (Exception ignored) { }
+        previous.close();
+        state.session = null;
+        state.request = null;
+        if (!previewController.configurePreviewBufferSize(state.selectedSize)) {
+            notifyError(state.context.getString(R.string.camera_preview_1080p_unavailable));
+            return;
+        }
+        if (previewController.isBufferReady()) previewController.startPreview();
+    }
+
+    boolean isFullSensorPreviewActive() {
+        return previewController.isFullSensorPreviewActive();
+    }
+
+    double getPreviewAspectRatio() {
+        return previewController.getPreviewAspectRatio();
+    }
+
     void captureStill() {
         stillCapture.captureStill();
     }
@@ -104,6 +129,18 @@ final class CameraControllerEngine {
             android.hardware.camera2.CaptureRequest.Builder previewRequest) {
         if (state.device != expected || state.closing) {
             configured.close();
+            return;
+        }
+        if (!previewController.isConfiguredForRequestedMode()) {
+            configured.close();
+            state.session = null;
+            state.request = null;
+            if (state.selectedSize == null
+                    || !previewController.configurePreviewBufferSize(state.selectedSize)) {
+                notifyError(state.context.getString(R.string.camera_preview_1080p_unavailable));
+                return;
+            }
+            if (previewController.isBufferReady()) previewController.startPreview();
             return;
         }
         state.session = configured;

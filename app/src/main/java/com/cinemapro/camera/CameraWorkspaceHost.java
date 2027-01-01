@@ -9,6 +9,7 @@ import android.widget.Toast;
 final class CameraWorkspaceHost implements WorkspacePanelController.Host, MediaWorkspaceController.Host {
     private final Activity activity;
     private final CameraSettingsStore settings;
+    private CameraSessionHost cameraSessionHost;
 
     private VideoModeController videoModes;
     private ExposureControlController exposure;
@@ -35,6 +36,10 @@ final class CameraWorkspaceHost implements WorkspacePanelController.Host, MediaW
         this.controlsPanel = controlsPanel;
         this.workspacePanels = workspacePanels;
         applyGridLinePreference();
+    }
+
+    void setCameraSessionHost(CameraSessionHost host) {
+        cameraSessionHost = host;
     }
 
     void showMenu() {
@@ -138,6 +143,8 @@ final class CameraWorkspaceHost implements WorkspacePanelController.Host, MediaW
         if ("grid_lines".equals(key)) {
             View lines = activity.findViewById(R.id.frame_lines);
             if (lines != null) lines.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        } else if ("full_sensor_framing".equals(key) && cameraSessionHost != null) {
+            cameraSessionHost.setFullSensorFramingEnabled(enabled);
         }
     }
 

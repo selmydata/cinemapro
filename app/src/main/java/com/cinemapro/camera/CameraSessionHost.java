@@ -79,6 +79,15 @@ final class CameraSessionHost implements CameraSessionController.Host,
     @Override public void setCamera(CameraController camera) {
         this.camera = camera;
         videoModes.setCamera(camera);
+        if (camera != null) {
+            camera.setFullSensorFramingEnabled(
+                    settings.menuToggleEnabled("full_sensor_framing"));
+        }
+    }
+
+    void setFullSensorFramingEnabled(boolean enabled) {
+        if (camera != null) camera.setFullSensorFramingEnabled(enabled);
+        adjustPreviewBounds();
     }
 
     @Override public void onCameraSessionReady() {
@@ -152,8 +161,11 @@ final class CameraSessionHost implements CameraSessionController.Host,
     }
 
     @Override public void adjustPreviewBounds() {
+        boolean fullSensorActive = camera != null && camera.isFullSensorPreviewActive();
+        double fullSensorAspect = fullSensorActive ? camera.getPreviewAspectRatio() : 0d;
         previewLayout.adjustPreviewBounds(videoModes.getSelectedSize(),
-                activity.findViewById(R.id.camera_preview), videoModes.getSelectedAspectRatio());
+                activity.findViewById(R.id.camera_preview), videoModes.getSelectedAspectRatio(),
+                fullSensorActive, fullSensorAspect);
     }
 
     @Override public void updateCameraReadouts() {
