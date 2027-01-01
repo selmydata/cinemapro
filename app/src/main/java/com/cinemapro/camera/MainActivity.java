@@ -13,9 +13,6 @@ import java.util.Locale;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
 public final class MainActivity extends Activity implements WorkspacePanelController.Host, MediaWorkspaceController.Host, CameraReadyCoordinator.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
-    private static final String PREFS = "cinema_camera_settings";
-    private static final String PREF_PROJECT_NAME = "project_name";
-    private static final String PREF_AUDIO_ENABLED = "audio_enabled";
 
     private CameraController camera;
     private CameraSessionController cameraSessionController;
@@ -32,10 +29,9 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     private ExposureControlController exposureControlController;
     private SurfaceView preview;
     private TextView status;
-    private SharedPreferences preferences;
+    private CameraSettingsStore settingsStore;
 
     private boolean previewSurfaceReady;
-    private boolean audioEnabled = true;
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setFlags(1024, 1024);
@@ -45,8 +41,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         previewLayoutController = new PreviewLayoutController(this);
         cameraReadoutController = new CameraReadoutController(this, this);
 
-        preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
-        videoModeController = new VideoModeController(preferences, this);
+        settingsStore = new CameraSettingsStore(this);
+        videoModeController = new VideoModeController(settingsStore.preferences(), this);
         exposureControlController = new ExposureControlController(this);
         controlsPanelController = new CameraControlsPanelController(this, videoModeController,
                 exposureControlController);
@@ -63,8 +59,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
                 exposureControlController, cameraSessionController, this);
         lifecycleController = new CameraActivityLifecycleController(this, permissionFlowController,
                 cameraSessionController, recordingUiController, mediaWorkspaceController);
-        ((TextView) findViewById(R.id.project_title)).setText(
-                preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
+        ((TextView) findViewById(R.id.project_title)).setText(settingsStore.projectName());
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         adjustPreviewBounds());
@@ -76,7 +71,6 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
 
         cameraSessionController.bindPreviewSurface();
 
-        audioEnabled = preferences.getBoolean(PREF_AUDIO_ENABLED, true);
         cameraSessionController.requestStartupPermissions();
         refresh();
         recordingUiController.updateReadouts();
@@ -154,7 +148,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
             return videoModeController.currentPanelChoice(title, choices, fallback);
         }
         String current = "AUDIO RECORDING".equals(title)
-                ? (audioEnabled ? "MICROPHONE ON" : "MICROPHONE OFF")
+                ? (settingsStore.audioRecordingEnabled() ? "MICROPHONE ON" : "MICROPHONE OFF")
                 : currentControlValue(title);
         for (String choice : choices) if (choice.equals(current)) return current;
         return fallback;
@@ -182,7 +176,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     public String currentProjectName() {
-        return preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+        return settingsStore.projectName();
     }
 
     @Override public String projectName() {
@@ -190,8 +184,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public void persistProjectName(String value) {
-        preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
-        ((TextView) findViewById(R.id.project_title)).setText(value);
+        settingsStore.setProjectName(value);
+        ((TextView) findViewById(R.id.project_title)).setText(settingsStore.projectName());
     }
 
     @Override public void showClips() {
@@ -203,13 +197,12 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public boolean isAudioRecordingEnabled() {
-        return audioEnabled;
+        return settingsStore.audioRecordingEnabled();
     }
 
     @Override public void setAudioRecordingEnabled(boolean enabled) {
-        audioEnabled = enabled;
-        preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
-        Toast.makeText(this, audioEnabled ? "Audio recording enabled."
+        settingsStore.setAudioRecordingEnabled(enabled);
+        Toast.makeText(this, enabled ? "Audio recording enabled."
                 : "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
     }
 
@@ -236,7 +229,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
 
     @Override public Activity activity() { return this; }
 
-    @Override public SharedPreferences preferences() { return preferences; }
+    @Override public SharedPreferences preferences() { return settingsStore.preferences(); }
 
     @Override public boolean recording() { return recordingUiController.isRecording(); }
 
@@ -317,7 +310,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         return camera != null && videoModeController.getSelectedSize() != null;
     }
 
-    @Override public boolean isAudioEnabled() { return audioEnabled; }
+    @Override public boolean isAudioEnabled() { return settingsStore.audioRecordingEnabled(); }
 
     @Override public boolean hasAudioPermission() {
         return permissionFlowController.hasAudioPermission();
