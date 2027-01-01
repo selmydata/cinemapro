@@ -14,7 +14,6 @@ final class CameraCaptureSettings {
     }
 
     private final Host host;
-
     private int exposureCompensation;
     private boolean aeLock;
     private int iso = 400;
@@ -180,38 +179,30 @@ final class CameraCaptureSettings {
         builder.set(CaptureRequest.CONTROL_AE_MODE, manual
                 ? CaptureRequest.CONTROL_AE_MODE_OFF : CaptureRequest.CONTROL_AE_MODE_ON);
         if (manual && supportsManualIso()) {
-            Range<Integer> range = isoRange();
-            builder.set(CaptureRequest.SENSOR_SENSITIVITY, clamp(iso, range));
+            builder.set(CaptureRequest.SENSOR_SENSITIVITY, clamp(iso, isoRange()));
         }
         if (manual && supportsManualExposure()) {
-            Range<Long> range = exposureRange();
-            long selectedExposure = clamp(exposureNs, range);
+            long selectedExposure = clamp(exposureNs, exposureRange());
             builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, selectedExposure);
             long frameDuration = Math.max(
                     1_000_000_000L / Math.max(1, host.captureSettingsFrameRate()),
                     selectedExposure);
-            long maximumFrameDurationNs = host.captureSettingsMaximumFrameDurationNs();
-            if (maximumFrameDurationNs > 0L) {
-                frameDuration = Math.min(frameDuration, maximumFrameDurationNs);
-            }
+            long maxDuration = host.captureSettingsMaximumFrameDurationNs();
+            if (maxDuration > 0L) frameDuration = Math.min(frameDuration, maxDuration);
             builder.set(CaptureRequest.SENSOR_FRAME_DURATION, frameDuration);
         }
         if (!manual && supportsExposureCompensation()) {
             builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
                     clamp(exposureCompensation, exposureCompensationRange()));
         }
-        if (supportsAeLock()) {
-            builder.set(CaptureRequest.CONTROL_AE_LOCK, !manual && aeLock);
-        }
+        if (supportsAeLock()) builder.set(CaptureRequest.CONTROL_AE_LOCK, !manual && aeLock);
         builder.set(CaptureRequest.CONTROL_EFFECT_MODE, colorEffectMode);
         if (manualFocus && supportsManualFocus()) {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
             builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDistance);
         }
-        Range<Integer> frameRateRange = host.captureSettingsFrameRateRange();
-        if (frameRateRange != null) {
-            builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, frameRateRange);
-        }
+        Range<Integer> range = host.captureSettingsFrameRateRange();
+        if (range != null) builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range);
     }
 
     private static int clamp(int value, Range<Integer> range) {

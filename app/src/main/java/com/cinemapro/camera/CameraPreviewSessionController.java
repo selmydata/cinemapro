@@ -41,10 +41,10 @@ final class CameraPreviewSessionController {
     }
 
     boolean configurePreviewBufferSize(Size videoSize) {
-        SurfaceHolder previewHolder = host.previewHolder();
-        StreamConfigurationMap streamMap = host.previewStreamMap();
-        if (previewHolder == null || streamMap == null || videoSize == null) return false;
-        Size[] previewSizes = streamMap.getOutputSizes(SurfaceHolder.class);
+        SurfaceHolder holder = host.previewHolder();
+        StreamConfigurationMap map = host.previewStreamMap();
+        if (holder == null || map == null || videoSize == null) return false;
+        Size[] previewSizes = map.getOutputSizes(SurfaceHolder.class);
         if (previewSizes == null || previewSizes.length == 0) return false;
         double targetRatio = (double) videoSize.getWidth() / videoSize.getHeight();
         Size best = null;
@@ -69,12 +69,10 @@ final class CameraPreviewSessionController {
         }
 
         requestedPreviewBufferSize = best;
-        android.graphics.Rect frame = previewHolder.getSurfaceFrame();
+        android.graphics.Rect frame = holder.getSurfaceFrame();
         previewBufferReady = frame.width() == best.getWidth()
                 && frame.height() == best.getHeight();
-        if (!previewBufferReady) {
-            previewHolder.setFixedSize(best.getWidth(), best.getHeight());
-        }
+        if (!previewBufferReady) holder.setFixedSize(best.getWidth(), best.getHeight());
         return true;
     }
 
@@ -87,23 +85,21 @@ final class CameraPreviewSessionController {
         previewBufferReady = width == requestedPreviewBufferSize.getWidth()
                 && height == requestedPreviewBufferSize.getHeight();
         if (previewBufferReady && host.previewDevice() != null && host.previewSession() == null
-                && !host.isPreviewRecording()) {
-            startPreview();
-        }
+                && !host.isPreviewRecording()) startPreview();
     }
 
     void startPreview() {
         CameraDevice device = host.previewDevice();
-        Surface previewSurface = host.previewSurface();
-        if (device == null || previewSurface == null || !previewSurface.isValid()
+        Surface surface = host.previewSurface();
+        if (device == null || surface == null || !surface.isValid()
                 || !previewBufferReady || host.previewSession() != null) return;
         try {
             final CameraDevice sessionDevice = device;
             CaptureRequest.Builder previewRequest =
                     sessionDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            previewRequest.addTarget(previewSurface);
+            previewRequest.addTarget(surface);
             List<Surface> outputs = new ArrayList<>();
-            outputs.add(previewSurface);
+            outputs.add(surface);
             Surface imageSurface = host.stillCaptureSurface();
             if (imageSurface != null) outputs.add(imageSurface);
             host.applyPreviewSettings(previewRequest);
@@ -123,9 +119,8 @@ final class CameraPreviewSessionController {
                 }
             }, null);
         } catch (Exception e) {
-            host.onPreviewSessionStartFailed(device,
-                    host.previewContext().getString(
-                            R.string.camera_preview_start_failed_format, e.getMessage()));
+            host.onPreviewSessionStartFailed(device, host.previewContext().getString(
+                    R.string.camera_preview_start_failed_format, e.getMessage()));
         }
     }
 
