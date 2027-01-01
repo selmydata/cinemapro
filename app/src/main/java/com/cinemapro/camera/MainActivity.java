@@ -169,7 +169,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         refreshClipSummary();
     }
 
-    void refresh() {
+    @Override public void refresh() {
         controls.setValue(R.id.resolution_control, resolution);
         controls.setValue(R.id.fps_control, fps);
         controls.setValue(R.id.look_control, look);
@@ -1264,7 +1264,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                 new LinearLayout.LayoutParams(-1, 0, 3.15f));
     }
 
-    String currentPanelChoice(String title, String[] choices, String fallback) {
+    @Override public String currentPanelChoice(String title, String[] choices, String fallback) {
         String current;
         if ("RESOLUTION".equals(title) && selectedSize != null) {
             current = CameraController.formatResolutionLabel(selectedSize) + "  ·  "
@@ -1281,7 +1281,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         return indexOf(choices, current) >= 0 ? current : fallback;
     }
 
-    String panelChoiceDescription(String title, String choice) {
+    @Override public String panelChoiceDescription(String title, String choice) {
         if ("Camera look".equals(title)) return "Camera2 color effect · " + choice;
         if ("Aspect ratio".equals(title)) return "Preview framing guide · " + choice;
         if ("ISO".equals(title)) return "AUTO or sensor sensitivity in ISO";
@@ -1291,7 +1291,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         return "Available camera setting";
     }
 
-    void cancelOptionPanel() {
+    @Override public void cancelOptionPanel() {
         restoringOptionPanel = true;
         if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
             if (!activePanelOriginal.equals(activePanelSelected)) activePanelResult.accept(activePanelOriginal);
@@ -1313,7 +1313,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         activePanelSelected = value;
     }
 
-    void closeOptionPanel() {
+    @Override public void closeOptionPanel() {
         LinearLayout workspace = findViewById(R.id.right_workspace);
         ScrollView settings = findViewById(R.id.settings_panel);
         if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
@@ -1659,7 +1659,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     }
 
-    int dp(float value) {
+    @Override public int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
