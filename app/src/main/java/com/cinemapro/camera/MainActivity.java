@@ -1393,7 +1393,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     }
 
-    @Override public void openCinemaMediaItem(CinemaMediaItem item) {
+    @Override public void openMediaItem(CinemaMediaItem item) {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(item.uri, item.mimeType);
