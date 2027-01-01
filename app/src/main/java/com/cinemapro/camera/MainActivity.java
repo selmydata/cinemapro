@@ -44,7 +44,7 @@ import java.text.SimpleDateFormat;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host {
+public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -63,6 +63,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private ProjectSettingsPanel projectSettingsPanel;
     private ClipGalleryController clipGalleryController;
     private PreviewLayoutController previewLayoutController;
+    private ClipReelController clipReelController;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -118,6 +119,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         projectSettingsPanel = new ProjectSettingsPanel(this, optionPanelController, this);
         clipGalleryController = new ClipGalleryController(this, this);
         previewLayoutController = new PreviewLayoutController(this);
+        clipReelController = new ClipReelController(this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -1421,60 +1423,14 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         LinearLayout reel = findViewById(R.id.clip_reel);
         HorizontalScrollView reelScroll = findViewById(R.id.clip_reel_scroll);
         if (reel == null || reelScroll == null) return;
-        reel.removeAllViews();
         if (!canReadCinemaMedia()) {
-            addReelEmptyState(reel, "STORAGE PERMISSION REQUIRED");
+            clipReelController.render(reel, reelScroll, Collections.emptyList(),
+                    "STORAGE PERMISSION REQUIRED");
             return;
         }
         List<MediaItem> items = queryCinemaMedia();
-        if (items.isEmpty()) {
-            addReelEmptyState(reel, "NO CLIPS RECORDED");
-            return;
-        }
-        int count = Math.min(items.size(), 12);
-        for (int i = 0; i < count; i++) addReelItem(reel, items.get(i));
-        reelScroll.post(() -> reelScroll.scrollTo(0, 0));
-    }
-
-    private void addReelEmptyState(LinearLayout reel, String message) {
-        TextView empty = new TextView(this);
-        empty.setText(message);
-        empty.setTextColor(0xFF686D73);
-        empty.setTextSize(10f);
-        empty.setGravity(Gravity.CENTER_VERTICAL);
-        empty.setPadding(dp(12), 0, dp(12), 0);
-        reel.addView(empty, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-    }
-
-    private void addReelItem(LinearLayout reel, MediaItem item) {
-        FrameLayout tile = new FrameLayout(this);
-        tile.setBackgroundColor(0xFF22262A);
-        tile.setContentDescription(item.name);
-        ImageView thumbnail = new ImageView(this);
-        thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        thumbnail.setBackgroundColor(0xFF22262A);
-        Bitmap bitmap = loadMediaThumbnail(item);
-        if (bitmap != null) thumbnail.setImageBitmap(bitmap);
-        tile.addView(thumbnail, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        TextView kind = new TextView(this);
-        kind.setText(item.video ? "VIDEO" : "FRAME");
-        kind.setTextColor(0xFFFFFFFF);
-        kind.setTextSize(8f);
-        kind.setLetterSpacing(0.06f);
-        kind.setPadding(dp(5), dp(2), dp(5), dp(2));
-        kind.setBackgroundColor(0xAA000000);
-        FrameLayout.LayoutParams kindParams = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.START);
-        tile.addView(kind, kindParams);
-        tile.setOnClickListener(v -> openMediaItem(item));
-
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(104), dp(62));
-        params.setMargins(dp(4), dp(4), dp(4), dp(4));
-        reel.addView(tile, params);
+        clipReelController.render(reel, reelScroll, items,
+                items.isEmpty() ? "NO CLIPS RECORDED" : null);
     }
 
     @Override public Bitmap loadMediaThumbnail(MediaItem item) {
