@@ -93,21 +93,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     };
 
-    static final class MediaItem {
-        final Uri uri;
-        final String name;
-        final String mimeType;
-        final long dateAdded;
-        final boolean video;
-
-        MediaItem(Uri uri, String name, String mimeType, long dateAdded, boolean video) {
-            this.uri = uri;
-            this.name = name;
-            this.mimeType = mimeType;
-            this.dateAdded = dateAdded;
-            this.video = video;
-        }
-    }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -279,7 +264,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         TextView clipNumber = findViewById(R.id.clip_number);
         if (clipNumber != null && canReadCinemaMedia() && !recording) {
             int videos = 0;
-            for (MediaItem item : queryCinemaMedia()) if (item.video) videos++;
+            for (CinemaMediaItem item : queryCinemaMedia()) if (item.video) videos++;
             clipNumber.setText(String.format(Locale.US, "%03d", videos + 1));
         }
     }
@@ -1354,19 +1339,19 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             return;
         }
 
-        List<MediaItem> items = queryCinemaMedia();
+        List<CinemaMediaItem> items = queryCinemaMedia();
         clipGalleryController.show(items, currentProjectName());
     }
 
-    private List<MediaItem> queryCinemaMedia() {
-        List<MediaItem> items = new ArrayList<>();
+    private List<CinemaMediaItem> queryCinemaMedia() {
+        List<CinemaMediaItem> items = new ArrayList<>();
         queryMediaCollection(items, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true);
         queryMediaCollection(items, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false);
         Collections.sort(items, (a, b) -> Long.compare(b.dateAdded, a.dateAdded));
         return items;
     }
 
-    private void queryMediaCollection(List<MediaItem> items, Uri collection, boolean video) {
+    private void queryMediaCollection(List<CinemaMediaItem> items, Uri collection, boolean video) {
         String[] projection = new String[]{
                 MediaStore.MediaColumns._ID,
                 MediaStore.MediaColumns.DISPLAY_NAME,
@@ -1398,7 +1383,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                 String mime = cursor.getString(mimeColumn);
                 long date = cursor.getLong(dateColumn);
                 Uri itemUri = Uri.withAppendedPath(collection, String.valueOf(id));
-                items.add(new MediaItem(itemUri, name == null ? "Untitled" : name,
+                items.add(new CinemaMediaItem(itemUri, name == null ? "Untitled" : name,
                         mime == null ? (video ? "video/mp4" : "image/jpeg") : mime,
                         date, video));
             }
@@ -1408,7 +1393,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         }
     }
 
-    @Override public void openMediaItem(MediaItem item) {
+    @Override public void openCinemaMediaItem(CinemaMediaItem item) {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(item.uri, item.mimeType);
@@ -1428,12 +1413,12 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                     "STORAGE PERMISSION REQUIRED");
             return;
         }
-        List<MediaItem> items = queryCinemaMedia();
+        List<CinemaMediaItem> items = queryCinemaMedia();
         clipReelController.render(reel, reelScroll, items,
                 items.isEmpty() ? "NO CLIPS RECORDED" : null);
     }
 
-    @Override public Bitmap loadMediaThumbnail(MediaItem item) {
+    @Override public Bitmap loadMediaThumbnail(CinemaMediaItem item) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 return getContentResolver().loadThumbnail(item.uri, new Size(dp(104), dp(62)), null);
