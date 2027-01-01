@@ -18,8 +18,8 @@ import java.text.SimpleDateFormat;
 final class ClipGalleryController {
     interface Host {
         int dp(float value);
-        Bitmap loadMediaThumbnail(MainActivity.MediaItem item);
-        void openMediaItem(MainActivity.MediaItem item);
+        Bitmap loadMediaThumbnail(CinemaMediaItem item);
+        void openMediaItem(CinemaMediaItem item);
     }
 
     private final Activity activity;
@@ -30,7 +30,7 @@ final class ClipGalleryController {
         this.host = host;
     }
 
-    Dialog show(List<MainActivity.MediaItem> items, String projectName) {
+    Dialog show(List<CinemaMediaItem> items, String projectName) {
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         View gallery = activity.getLayoutInflater().inflate(R.layout.dialog_clip_gallery, null, false);
         dialog.setContentView(gallery);
@@ -63,7 +63,7 @@ final class ClipGalleryController {
                     continue;
                 }
 
-                MainActivity.MediaItem item = items.get(index);
+                CinemaMediaItem item = items.get(index);
                 View tile = activity.getLayoutInflater().inflate(R.layout.item_clip_gallery, row, false);
                 LinearLayout.LayoutParams tileParams =
                         new LinearLayout.LayoutParams(0, host.dp(112), 1f);
