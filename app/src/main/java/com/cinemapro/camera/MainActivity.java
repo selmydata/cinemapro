@@ -44,13 +44,11 @@ import java.text.SimpleDateFormat;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host {
+public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, VideoModeController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
     private static final String PREFS = "cinema_camera_settings";
-    private static final String PREF_VIDEO_SIZE = "video_size";
-    private static final String PREF_FPS = "video_fps";
     private static final String PREF_PROJECT_NAME = "project_name";
     private static final String PREF_AUDIO_ENABLED = "audio_enabled";
     private static final String PREF_CAMERA_ID = "camera_id";
@@ -63,6 +61,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private ProjectSettingsPanel projectSettingsPanel;
     private ClipGalleryController clipGalleryController;
     private PreviewLayoutController previewLayoutController;
+    private VideoModeController videoModeController;
     private ClipReelController clipReelController;
     private CameraReadoutController cameraReadoutController;
     private SurfaceView preview;
@@ -112,6 +111,8 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
         preview = findViewById(R.id.camera_preview);
         status = findViewById(R.id.status_text);
+        videoModeController = new VideoModeController(this, this, preferences,
+                previewLayoutController, preview);
         ((TextView) findViewById(R.id.project_title)).setText(
                 preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
@@ -176,6 +177,67 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls.setValue(R.id.focus_control, focus);
         controls.setValue(R.id.ev_control, evLabel);
         controls.setValue(R.id.ae_lock_control, aeLockLabel());
+    }
+
+    @Override public CameraController getVideoModeCamera() {
+        return camera;
+    }
+
+    @Override public boolean isVideoModeCameraReady() {
+        return cameraReady();
+    }
+
+    @Override public Size getVideoModeSelectedSize() {
+        return selectedSize;
+    }
+
+    @Override public void setVideoModeSelectedSize(Size size) {
+        selectedSize = size;
+    }
+
+    @Override public String getVideoModeResolution() {
+        return resolution;
+    }
+
+    @Override public void setVideoModeResolution(String value) {
+        resolution = value;
+    }
+
+    @Override public String getVideoModeFrameRate() {
+        return fps;
+    }
+
+    @Override public void setVideoModeFrameRate(String value) {
+        fps = value;
+    }
+
+    @Override public String getVideoModeAspectRatio() {
+        return aspectRatio;
+    }
+
+    @Override public void setVideoModeAspectRatio(String value) {
+        aspectRatio = value;
+    }
+
+    @Override public void setVideoModeStatus(String value) {
+        status.setText(value);
+    }
+
+    @Override public void refreshVideoModeControls() {
+        refresh();
+    }
+
+    @Override public void showVideoModeOptionPanel(String title, String[] choices,
+            String[] details, String original, java.util.function.Consumer<String> result) {
+        showOptionPanel(title, choices, details, original, result);
+    }
+
+    @Override public void showUnsupportedVideoModeFeature(String feature) {
+        unsupported(feature);
+    }
+
+    @Override public void adaptExposureForVideoMode() {
+        adaptManualShutterForFrameRate();
     }
 
     private void requestStartupPermissions() {
@@ -365,124 +427,15 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void configureInitialVideoMode() {
-        List<Size> sizes = camera.getSupportedVideoSizes();
-        if (sizes.isEmpty()) {
-            resolution = "N/A";
-            fps = "N/A";
-            status.setText("NO VIDEO OUTPUT");
-            refresh();
-            Toast.makeText(this, "Camera2 did not advertise a MediaRecorder output size.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        // A saved user selection wins only if this camera still advertises it.
-        String savedSize = preferences.getString(PREF_VIDEO_SIZE, null);
-        Size candidate = camera.findVideoSize(savedSize);
-        if (candidate == null) candidate = camera.getDefaultVideoSize();
-        selectedSize = candidate;
-
-        List<Integer> supportedRates = camera.getSupportedFrameRates(selectedSize);
-        int savedFps = preferences.getInt(PREF_FPS, -1);
-        int chosenFps = supportedRates.contains(savedFps)
-                ? savedFps : camera.getMaxFrameRate(selectedSize);
-
-        if (chosenFps <= 0 || !camera.setVideoMode(selectedSize, chosenFps)) {
-            status.setText("UNSUPPORTED VIDEO MODE");
-            Toast.makeText(this, "No compatible Camera2 video frame-rate mode was found.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        resolution = CameraController.formatResolutionLabel(selectedSize);
-        fps = String.valueOf(chosenFps);
-        persistVideoMode();
-        refresh();
+        videoModeController.configureInitialVideoMode();
     }
 
     private void chooseResolution() {
-        if (!cameraReady()) return;
-        if (camera.isRecording()) {
-            Toast.makeText(this, "Stop recording before changing resolution.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        List<Size> sizes = camera.getSupportedVideoSizes();
-        if (sizes.isEmpty()) {
-            unsupported("Video resolutions");
-            return;
-        }
-
-        String[] choices = new String[sizes.size()];
-        String[] details = new String[sizes.size()];
-        for (int i = 0; i < sizes.size(); i++) {
-            Size size = sizes.get(i);
-            choices[i] = CameraController.formatResolutionLabel(size) + "  ·  "
-                    + CameraController.formatSize(size);
-            List<Integer> rates = camera.getSupportedFrameRates(size);
-            details[i] = rates.isEmpty() ? "No compatible frame rate advertised"
-                    : "Supported recording rates: " + rates + " FPS";
-        }
-        final Size originalSize = selectedSize;
-        final int originalFps = parseFps();
-        String original = CameraController.formatResolutionLabel(originalSize) + "  ·  "
-                + CameraController.formatSize(originalSize);
-        showOptionPanel("RESOLUTION", choices, details, original, value -> {
-            int index = indexOf(choices, value);
-            if (index < 0) return;
-            Size nextSize = sizes.get(index);
-            List<Integer> rates = camera.getSupportedFrameRates(nextSize);
-            int preferredFps = value.equals(original) ? originalFps : parseFps();
-            int nextFps = rates.contains(preferredFps)
-                    ? preferredFps : camera.getMaxFrameRate(nextSize);
-            if (nextFps <= 0 || !camera.setVideoMode(nextSize, nextFps)) {
-                Toast.makeText(this, "That resolution has no usable frame-rate mode.",
-                        Toast.LENGTH_LONG).show();
-                return;
-            }
-            selectedSize = nextSize;
-            resolution = CameraController.formatResolutionLabel(nextSize);
-            fps = String.valueOf(nextFps);
-            persistVideoMode();
-            refresh();
-            adjustPreviewBounds();
-            adaptManualShutterForFrameRate();
-        });
+        videoModeController.chooseResolution();
     }
 
     private void chooseFrameRate() {
-        if (!cameraReady() || selectedSize == null) return;
-        if (camera.isRecording()) {
-            Toast.makeText(this, "Stop recording before changing frame rate.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        List<Integer> rates = camera.getSupportedFrameRates(selectedSize);
-        if (rates.isEmpty()) {
-            Toast.makeText(this, "No frame rates are reported for this video size.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        String[] choices = new String[rates.size()];
-        String[] details = new String[rates.size()];
-        for (int i = 0; i < rates.size(); i++) {
-            int rate = rates.get(i);
-            choices[i] = rate + " FPS";
-            details[i] = "Available at " + CameraController.formatSize(selectedSize);
-        }
-        String original = parseFps() + " FPS";
-        showOptionPanel("FRAME RATE", choices, details, original, value -> {
-            int index = indexOf(choices, value);
-            if (index < 0) return;
-            int nextFps = rates.get(index);
-            if (camera.setVideoMode(selectedSize, nextFps)) {
-                fps = String.valueOf(nextFps);
-                persistVideoMode();
-                refresh();
-                adaptManualShutterForFrameRate();
-            } else {
-                Toast.makeText(this, "Camera2 rejected that frame-rate mode.",
-                        Toast.LENGTH_LONG).show();
-            }
-        });
+        videoModeController.chooseFrameRate();
     }
 
     private int indexOf(String[] values, String selected) {
@@ -494,60 +447,15 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void adjustPreviewBounds() {
-        previewLayoutController.adjustPreviewBounds(selectedSize, preview, getSelectedAspectRatio());
-    }
-
-    private double getSelectedAspectRatio() {
-        if ("4:3 (Full Sensor)".equals(aspectRatio) && camera != null) {
-            double sensorRatio = camera.getSensorAspectRatio();
-            if (sensorRatio > 0d) return sensorRatio;
-        }
-        String[] parts = aspectRatio.split(":");
-        try {
-            return Double.parseDouble(parts[0]) / Double.parseDouble(parts[1]);
-        } catch (Exception ignored) {
-            return selectedSize == null ? 16d / 9d
-                    : (double) selectedSize.getWidth() / selectedSize.getHeight();
-        }
+        videoModeController.adjustPreviewBounds();
     }
 
     private void chooseAspectRatio() {
-        String[] options = new String[]{
-                "16:9", "21:9", "1.59:1", "65:24", "4:3", "4:3 (Full Sensor)"
-        };
-        String sensorDetail = "Uses the active sensor array";
-        if (camera != null && camera.getSensorAspectRatio() > 0d) {
-            sensorDetail = String.format(Locale.US, "Active sensor array · %.2f:1",
-                    camera.getSensorAspectRatio());
-        } else {
-            sensorDetail = "Sensor dimensions unavailable · uses current preview bounds";
-        }
-        String[] details = new String[]{
-                "Widescreen framing guide",
-                "Ultra-wide cinematic framing guide",
-                "Classic 1.59:1 framing guide",
-                "Extra-wide 65:24 framing guide",
-                "Traditional 4:3 framing guide",
-                sensorDetail
-        };
-        showOptionPanel("ASPECT RATIO", options, details, aspectRatio, value -> {
-            aspectRatio = value;
-            preferences.edit().putString(PREF_ASPECT_RATIO, value).apply();
-            refresh();
-            adjustPreviewBounds();
-        });
+        videoModeController.chooseAspectRatio();
     }
 
     private int parseFps() {
-        try { return Integer.parseInt(fps); } catch (Exception ignored) { return -1; }
-    }
-
-    private void persistVideoMode() {
-        preferences.edit()
-                .putString(PREF_VIDEO_SIZE, selectedSize == null
-                        ? resolution : CameraController.formatSize(selectedSize))
-                .putInt(PREF_FPS, parseFps())
-                .apply();
+        return videoModeController.parseFps();
     }
 
     private void showNotSupported(String control) {
