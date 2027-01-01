@@ -109,7 +109,7 @@ final class CameraSessionHost implements CameraSessionController.Host,
         recordingUi.onPreviewSurfaceDestroyed();
     }
 
-    boolean isCameraReady() {
+    @Override public boolean isCameraReady() {
         return camera != null && videoModes.getSelectedSize() != null;
     }
 
