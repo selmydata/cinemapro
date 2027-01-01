@@ -257,7 +257,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         previewController.onPreviewSurfaceChanged(width, height);
     }
 
-    private void startPreview() {
+    @Override public void startPreview() {
         previewController.startPreview();
     }
 
