@@ -20,7 +20,7 @@ final class CameraDeviceLifecycleController {
         Context deviceContext();
         CameraManager deviceManager();
         CameraLensCatalog lensCatalog();
-        CameraVideoCapabilities videoCapabilities();
+        CameraVideoCapabilities videoCapabilityProvider();
 
         String cameraId();
         void setCameraId(String id);
@@ -115,7 +115,7 @@ final class CameraDeviceLifecycleController {
             host.setMaximumFrameDurationNs(maxDuration == null ? 0L : maxDuration);
             host.startStillCaptureWorker();
 
-            Size selectedSize = host.videoCapabilities()
+            Size selectedSize = host.videoCapabilityProvider()
                     .getDefaultVideoSize(characteristics, streamMap);
             if (selectedSize == null) {
                 host.notifyDeviceError(host.deviceContext().getString(R.string.no_camera_video_sizes));
@@ -129,9 +129,9 @@ final class CameraDeviceLifecycleController {
             }
             host.createStillImageReader(selectedSize);
 
-            int selectedFps = host.videoCapabilities()
+            int selectedFps = host.videoCapabilityProvider()
                     .getMaxFrameRate(characteristics, streamMap, selectedSize);
-            Range<Integer> selectedRange = host.videoCapabilities()
+            Range<Integer> selectedRange = host.videoCapabilityProvider()
                     .findFrameRateRange(characteristics, streamMap, selectedSize, selectedFps);
             host.setSelectedFrameRate(selectedFps);
             host.setSelectedFrameRateRange(selectedRange);
@@ -195,10 +195,10 @@ final class CameraDeviceLifecycleController {
             Long duration = nextCharacteristics.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION);
             host.setMaximumFrameDurationNs(duration == null ? 0L : duration);
 
-            Size nextSize = host.videoCapabilities().findVideoSize(nextCharacteristics, nextMap,
+            Size nextSize = host.videoCapabilityProvider().findVideoSize(nextCharacteristics, nextMap,
                     previous.selectedSize == null ? null : CameraController.formatSize(previous.selectedSize));
             if (nextSize == null) {
-                nextSize = host.videoCapabilities().getDefaultVideoSize(nextCharacteristics, nextMap);
+                nextSize = host.videoCapabilityProvider().getDefaultVideoSize(nextCharacteristics, nextMap);
             }
             if (nextSize == null) {
                 restoreCameraState(previous);
@@ -207,12 +207,12 @@ final class CameraDeviceLifecycleController {
                 return false;
             }
 
-            List<Integer> rates = host.videoCapabilities()
+            List<Integer> rates = host.videoCapabilityProvider()
                     .getSupportedFrameRates(nextCharacteristics, nextMap, nextSize);
             int nextFps = rates.contains(previous.selectedFps)
                     ? previous.selectedFps
-                    : host.videoCapabilities().getMaxFrameRate(nextCharacteristics, nextMap, nextSize);
-            Range<Integer> nextRange = host.videoCapabilities()
+                    : host.videoCapabilityProvider().getMaxFrameRate(nextCharacteristics, nextMap, nextSize);
+            Range<Integer> nextRange = host.videoCapabilityProvider()
                     .findFrameRateRange(nextCharacteristics, nextMap, nextSize, nextFps);
             if (nextFps <= 0 || nextRange == null) {
                 restoreCameraState(previous);
