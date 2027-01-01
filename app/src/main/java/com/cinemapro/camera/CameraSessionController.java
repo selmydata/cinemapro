@@ -21,6 +21,12 @@ final class CameraSessionController {
         void onImageCaptured(String savedLocation);
         void onImageCaptureError(String message);
         void onPreviewSurfaceDestroyed();
+        boolean isCameraReady();
+        boolean isAudioEnabled();
+        boolean hasAudioPermission();
+        void requestAudioPermission();
+        void setStatusText(String text);
+        void onCameraInitializing();
     }
 
     private boolean pendingRecordingStart;
@@ -90,6 +96,50 @@ final class CameraSessionController {
                 activity.runOnUiThread(() -> host.onImageCaptureError(message));
             }
         });
+    }
+
+    void beginRecording() {
+        if (!host.isAudioEnabled()) {
+            startRecording(false);
+        } else if (host.hasAudioPermission()) {
+            startRecording(true);
+        } else {
+            host.requestAudioPermission();
+        }
+    }
+
+    void promptSilentRecording() {
+        new android.app.AlertDialog.Builder(activity)
+                .setTitle("Microphone permission denied")
+                .setMessage("This video will not contain audio. Record video without audio?")
+                .setPositiveButton("Record without audio", (dialog, which) -> startRecording(false))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    void captureFrame() {
+        if (!host.isCameraReady()) {
+            host.onCameraInitializing();
+            return;
+        }
+        host.setStatusText("GRABBING FRAME");
+        captureStill();
+    }
+
+    void toggleRecording() {
+        if (!host.isCameraReady()) {
+            host.onCameraInitializing();
+            return;
+        }
+        CameraController camera = host.camera();
+        if (camera.isRecording()) {
+            host.setStatusText("SAVING VIDEO");
+            stopRecording();
+        } else {
+            host.setStatusText(host.isAudioEnabled()
+                    ? "CHECKING MICROPHONE" : "PREPARING RECORDING");
+            beginRecording();
+        }
     }
 
     void startRecording(boolean withAudio) {
