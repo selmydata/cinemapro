@@ -270,12 +270,11 @@ final class WorkspaceMenuController {
     }
 
     private int menuPanelWidth() {
-        View workspace = activity.findViewById(R.id.right_workspace);
-        int width = workspace == null ? 0 : workspace.getWidth();
-        if (width <= 0) {
-            width = activity.getResources().getDisplayMetrics().widthPixels / 3;
-        }
-        return width;
+        // Sony's global settings panel uses a fixed 228dp column rather than
+        // inheriting the narrower control-column width from the camera screen.
+        int preferredWidth = host.dp(228f);
+        int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
+        return Math.min(preferredWidth, Math.max(0, screenWidth - host.dp(10f)));
     }
 
     private int menuPanelHeight() {
