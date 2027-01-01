@@ -649,6 +649,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public CameraDevice recordingDevice() { return device; }
     @Override public CameraCaptureSession recordingSession() { return session; }
     @Override public void setRecordingSession(CameraCaptureSession value) { session = value; }
+    @Override public void setRecordingRequest(CaptureRequest.Builder value) { request = value; }
     @Override public Surface recordingPreviewSurface() { return previewSurface; }
     @Override public Surface recordingImageSurface() { return stillCapture.surface(); }
     @Override public Size recordingSelectedSize() { return selectedSize; }
