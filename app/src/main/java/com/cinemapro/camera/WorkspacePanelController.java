@@ -1,8 +1,9 @@
 package com.cinemapro.camera;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -41,6 +42,8 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     private final WorkspaceMenuController menuController;
 
     private LinearLayout activeOptionPanel;
+    private FrameLayout activeMenuOverlay;
+    private String activeMenuPage;
     private String activePanelOriginal;
     private String activePanelSelected;
     private String activePanelIso;
@@ -62,6 +65,7 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
 
     void showOptionPanel(String title, String[] choices, String[] details,
             String original, Consumer<String> result) {
+        closeMenuOverlay();
         LinearLayout workspace = activity.findViewById(R.id.right_workspace);
         ScrollView settings = activity.findViewById(R.id.settings_panel);
         LinearLayout actions = activity.findViewById(R.id.capture_actions);
@@ -78,35 +82,37 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     }
 
     void showMenu() {
-        showCustomPanel(menuController.createMenu());
+        if (activeOptionPanel != null) closeOptionPanel();
+        showMenuOverlay(menuController.createMenu(), "menu");
     }
 
     private void showExperimental() {
-        showCustomPanel(menuController.createExperimental());
+        showMenuOverlay(menuController.createExperimental(), "experimental");
     }
 
     private void showTutorial() {
-        showCustomPanel(menuController.createTutorial());
+        showMenuOverlay(menuController.createTutorial(), "tutorial");
     }
 
-    private void showCustomPanel(LinearLayout panel) {
-        LinearLayout workspace = activity.findViewById(R.id.right_workspace);
-        ScrollView settings = activity.findViewById(R.id.settings_panel);
-        LinearLayout actions = activity.findViewById(R.id.capture_actions);
-        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
-        activeOptionPanel = panel;
-        activePanelOriginal = null;
-        activePanelSelected = null;
-        activePanelIso = null;
-        activePanelShutter = null;
-        activePanelResult = null;
-        settings.setVisibility(View.GONE);
-        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
-                new LinearLayout.LayoutParams(-1, 0, 3.15f));
+    private void showMenuOverlay(FrameLayout overlay, String page) {
+        closeMenuOverlay();
+        FrameLayout content = activity.findViewById(android.R.id.content);
+        if (content == null) return;
+
+        activeMenuOverlay = overlay;
+        activeMenuPage = page;
+        content.addView(activeMenuOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    @Override public String projectName() {
-        return host.projectName();
+    private void closeMenuOverlay() {
+        if (activeMenuOverlay != null
+                && activeMenuOverlay.getParent() instanceof ViewGroup) {
+            ((ViewGroup) activeMenuOverlay.getParent()).removeView(activeMenuOverlay);
+        }
+        activeMenuOverlay = null;
+        activeMenuPage = null;
     }
 
     @Override public String frameLineValue() {
@@ -129,14 +135,16 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     @Override public void onMenuAction(String action) {
         switch (action) {
             case "open_project":
+                closeMenuOverlay();
                 closeOptionPanel();
                 showProject();
                 break;
             case "cinema_library":
-                closeOptionPanel();
+                closeMenuOverlay();
                 host.showClips();
                 break;
             case "frame_lines":
+                closeMenuOverlay();
                 host.chooseFrameLines();
                 break;
             case "level_calibration":
@@ -154,7 +162,7 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     }
 
     @Override public void dismissMenu() {
-        cancelOptionPanel();
+        closeMenuOverlay();
     }
 
     @Override public void returnToMenu() {
@@ -162,6 +170,7 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     }
 
     void showProject() {
+        closeMenuOverlay();
         if (activeOptionPanel != null) closeOptionPanel();
         LinearLayout workspace = activity.findViewById(R.id.right_workspace);
         ScrollView settings = activity.findViewById(R.id.settings_panel);
@@ -173,13 +182,21 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     }
 
     boolean onBackPressed() {
+        if (activeMenuOverlay != null) {
+            if (!"menu".equals(activeMenuPage)) {
+                showMenu();
+            } else {
+                closeMenuOverlay();
+            }
+            return true;
+        }
         if (activeOptionPanel == null) return false;
         cancelOptionPanel();
         return true;
     }
 
     boolean hasActivePanel() {
-        return activeOptionPanel != null;
+        return activeOptionPanel != null || activeMenuOverlay != null;
     }
 
     boolean isRestoringOptionPanel() {
@@ -211,6 +228,18 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
 
     @Override public void refresh() {
         host.refresh();
+    }
+
+    @Override public String isoSelection() {
+        return host.isoSelection();
+    }
+
+    @Override public String shutterSelection() {
+        return host.shutterSelection();
+    }
+
+    @Override public void restoreExposureSelection(String iso, String shutter) {
+        host.restoreExposureSelection(iso, shutter);
     }
 
     @Override public void cancelOptionPanel() {

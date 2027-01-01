@@ -2,17 +2,21 @@ package com.cinemapro.camera;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.os.Build;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Renders the Sony-style in-workspace menu and its experimental-feature list. */
+/** Sony-style global menu, presented over a dimmed camera workspace. */
 final class WorkspaceMenuController {
     interface Host {
         int dp(float value);
-        String projectName();
         String frameLineValue();
         boolean isAudioRecordingEnabled();
         boolean isToggleEnabled(String key);
@@ -22,6 +26,11 @@ final class WorkspaceMenuController {
         void returnToMenu();
     }
 
+    private static final int PANEL_BACKGROUND = Color.rgb(34, 34, 34);
+    private static final int PRIMARY_TEXT = Color.rgb(224, 224, 224);
+    private static final int SECONDARY_TEXT = Color.rgb(158, 158, 158);
+    private static final int ACCENT = Color.rgb(255, 170, 0);
+
     private final Activity activity;
     private final Host host;
 
@@ -30,95 +39,166 @@ final class WorkspaceMenuController {
         this.host = host;
     }
 
-    LinearLayout createMenu() {
-        LinearLayout panel = createPanel("Menu", false);
-        LinearLayout rows = contentRows(panel);
-        addAction(rows, "Open project", host.projectName(), "open_project");
-        addAction(rows, "Cinema Library", "", "cinema_library");
-        addToggle(rows, "Stabilizer", "stabilizer");
-        addToggle(rows, "Metered manual", "metered_manual");
-        addAction(rows, "Frame lines", host.frameLineValue(), "frame_lines");
-        addToggle(rows, "Grid lines", "grid_lines");
-        addToggle(rows, "Level", "level");
-        addAction(rows, "Level calibration", "", "level_calibration");
-        addToggle(rows, "Intelligent wind filter", "wind_filter");
-        addToggle(rows, "Audio recording", "audio_recording");
-        addAction(rows, "Tutorial", "", "tutorial");
-        addAction(rows, "Experimental", "", "experimental");
-        return panel;
+    FrameLayout createMenu() {
+        return createOverlay("Menu", false, 0);
     }
 
-    LinearLayout createExperimental() {
-        LinearLayout panel = createPanel("Experimental", true);
-        LinearLayout rows = contentRows(panel);
-        addToggle(rows, "Full sensor framing", "full_sensor_framing");
-        return panel;
+    FrameLayout createExperimental() {
+        return createOverlay("Experimental", true, 1);
     }
 
-    LinearLayout createTutorial() {
-        LinearLayout panel = createPanel("Tutorial", true);
-        LinearLayout rows = contentRows(panel);
-        addInformation(rows, "Camera controls",
-                "Select a control tile on the right to change resolution, frame rate, look, lens, exposure, white balance, shutter, or focus.");
-        addInformation(rows, "Project menu",
-                "Use this menu for project actions, viewfinder guides, camera options, and experimental features.");
-        addInformation(rows, "Recording",
-                "Press REC to start a clip. The viewfinder expands while recording. Press STOP to finish and return to the controls.");
-        addInformation(rows, "Frame grab",
-                "Use GRAB to capture a still frame from the live preview when recording is stopped.");
-        return panel;
+    FrameLayout createTutorial() {
+        return createOverlay("Tutorial", true, 2);
     }
 
-    private LinearLayout createPanel(String title, boolean back) {
-        LinearLayout panel = new SwipeDismissLayout(activity, host::dismissMenu);
+    private FrameLayout createOverlay(String title, boolean showBack, int page) {
+        FrameLayout overlay = new FrameLayout(activity);
+        overlay.setClickable(true);
+        overlay.setFocusableInTouchMode(true);
+
+        View dimLayer = new View(activity);
+        dimLayer.setBackgroundColor(Color.argb(128, 0, 0, 0));
+        dimLayer.setContentDescription("Dismiss menu");
+        dimLayer.setOnClickListener(view -> host.dismissMenu());
+        overlay.addView(dimLayer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        SwipeDismissLayout panel = new SwipeDismissLayout(activity, host::dismissMenu);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(Color.rgb(16, 17, 20));
-        panel.setPadding(host.dp(6), host.dp(3), host.dp(6), host.dp(4));
+        panel.setBackgroundColor(PANEL_BACKGROUND);
+        panel.setPadding(host.dp(4), host.dp(2), host.dp(4), host.dp(4));
 
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        if (back) {
-            TextView backButton = text("‹", 26, "#E8B64C");
-            backButton.setGravity(Gravity.CENTER);
-            backButton.setOnClickListener(v -> host.returnToMenu());
-            header.addView(backButton, new LinearLayout.LayoutParams(host.dp(34), host.dp(38)));
-        }
-        TextView heading = text(title, 13, "#E8E8E8");
-        heading.setLetterSpacing(0.02f);
-        header.addView(heading, new LinearLayout.LayoutParams(0, host.dp(38), 1));
-        panel.addView(header);
-        return panel;
-    }
+        header.setPadding(host.dp(4), 0, host.dp(4), 0);
 
-    private LinearLayout contentRows(LinearLayout panel) {
+        if (showBack) {
+            TextView backButton = text("‹", 25f, ACCENT);
+            backButton.setGravity(Gravity.CENTER);
+            backButton.setContentDescription("Back to menu");
+            backButton.setOnClickListener(view -> host.returnToMenu());
+            header.addView(backButton, new LinearLayout.LayoutParams(
+                    host.dp(32), host.dp(40)));
+        }
+
+        TextView heading = text(title, 14f, PRIMARY_TEXT);
+        heading.setSingleLine(true);
+        heading.setLetterSpacing(0.025f);
+        header.addView(heading, new LinearLayout.LayoutParams(
+                0, host.dp(40), 1f));
+        panel.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, host.dp(40)));
+
+        View headerDivider = new View(activity);
+        headerDivider.setBackgroundColor(Color.rgb(58, 58, 58));
+        panel.addView(headerDivider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, host.dp(1)));
+
         ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(false);
+        scroll.setFillViewport(true);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);
+
         LinearLayout rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(rows);
-        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        return rows;
+        rows.setPadding(0, host.dp(4), 0, host.dp(4));
+        scroll.addView(rows, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        if (page == 0) {
+            populateMenu(rows);
+        } else if (page == 1) {
+            populateExperimental(rows);
+        } else {
+            populateTutorial(rows);
+        }
+
+        panel.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        overlay.addView(panel, new FrameLayout.LayoutParams(
+                menuPanelWidth(), menuPanelHeight(), Gravity.RIGHT | Gravity.TOP));
+        overlay.requestFocus();
+        return overlay;
+    }
+
+    private void populateMenu(LinearLayout rows) {
+        addSection(rows, section -> {
+            addAction(section, "Open project", "›", "open_project");
+            addAction(section, "Cinema Library", "", "cinema_library");
+        });
+
+        addSection(rows, section -> {
+            addToggle(section, "Stabilizer", "stabilizer");
+            addToggle(section, "Metered manual", "metered_manual");
+        });
+
+        addSection(rows, section -> {
+            addAction(section, "Frame lines", host.frameLineValue(), "frame_lines");
+            addToggle(section, "Grid lines", "grid_lines");
+            addToggle(section, "Level", "level");
+            addAction(section, "Level calibration", "", "level_calibration");
+            addToggle(section, "Intelligent wind filter", "wind_filter");
+        });
+
+        addSection(rows, section -> {
+            addToggle(section, "Audio recording", "audio_recording");
+            addAction(section, "Tutorial", "›", "tutorial");
+            addAction(section, "Experimental", "›", "experimental");
+        });
+    }
+
+    private void populateExperimental(LinearLayout rows) {
+        addSection(rows, section ->
+                addToggle(section, "Full sensor framing", "full_sensor_framing"));
+    }
+
+    private void populateTutorial(LinearLayout rows) {
+        addInformation(rows, "Camera controls",
+                "Select a control tile to change resolution, frame rate, look, lens, exposure, white balance, shutter, or focus.");
+        addInformation(rows, "Project menu",
+                "Use this menu for project actions, viewfinder guides, audio settings, and experimental features.");
+        addInformation(rows, "Recording",
+                "Press REC to start a clip. Press STOP to finish and return to the controls.");
+        addInformation(rows, "Frame grab",
+                "Use GRAB to capture a still frame from the live preview while recording is stopped.");
+    }
+
+    private void addSection(LinearLayout rows, SectionBuilder builder) {
+        LinearLayout section = new LinearLayout(activity);
+        section.setOrientation(LinearLayout.VERTICAL);
+        builder.build(section);
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = host.dp(8);
+        rows.addView(section, params);
     }
 
     private void addAction(LinearLayout rows, String label, String value, String action) {
-        LinearLayout row = createRow(label, value.isEmpty() ? "›" : value);
-        row.setOnClickListener(v -> host.onMenuAction(action));
-        addDivider(rows, row);
+        LinearLayout row = createRow(label, value, 40, "›".equals(value));
+        row.setOnClickListener(view -> host.onMenuAction(action));
+        rows.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, host.dp(40)));
     }
 
     private void addToggle(LinearLayout rows, String label, String key) {
         boolean enabled = isEnabled(key);
-        LinearLayout row = createRow(label, enabled ? "On" : "Off");
+        LinearLayout row = createRow(label, enabled ? "On" : "Off", 48, false);
         TextView value = (TextView) row.getChildAt(1);
-        row.setOnClickListener(v -> {
+        value.setTextColor(enabled ? ACCENT : SECONDARY_TEXT);
+        row.setOnClickListener(view -> {
             boolean next = !isEnabled(key);
             setEnabled(key, next);
             value.setText(next ? "On" : "Off");
+            value.setTextColor(next ? ACCENT : SECONDARY_TEXT);
         });
-        addDivider(rows, row);
+        rows.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, host.dp(48)));
     }
 
     private boolean isEnabled(String key) {
@@ -130,51 +210,87 @@ final class WorkspaceMenuController {
         host.setToggleEnabled(key, enabled);
     }
 
-    private LinearLayout createRow(String label, String value) {
+    private LinearLayout createRow(String label, String value, int heightDp, boolean arrow) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(host.dp(6), 0, host.dp(6), 0);
-        TextView name = text(label, 11, "#D5D6D8");
+        row.setPadding(host.dp(8), 0, host.dp(8), 0);
+        row.setBackgroundResource(R.drawable.workspace_menu_row_background);
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        TextView name = text(label, 14f, PRIMARY_TEXT);
         name.setSingleLine(true);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        row.addView(name, new LinearLayout.LayoutParams(0, host.dp(40), 1));
-        TextView selected = text(value, 11, "#E8B64C");
-        selected.setSingleLine(true);
-        selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        selected.setMaxWidth(host.dp(72));
-        selected.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        row.addView(selected, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, host.dp(40)));
-        row.setBackgroundColor(Color.TRANSPARENT);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(name, new LinearLayout.LayoutParams(
+                0, host.dp(heightDp), 1f));
+
+        if (value != null && !value.isEmpty()) {
+            TextView selected = text(value, arrow ? 22f : 14f,
+                    arrow ? ACCENT : SECONDARY_TEXT);
+            selected.setSingleLine(true);
+            selected.setEllipsize(TextUtils.TruncateAt.END);
+            selected.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            selected.setMinWidth(host.dp(arrow ? 24 : 38));
+            row.addView(selected, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, host.dp(heightDp)));
+        }
         return row;
     }
 
     private void addInformation(LinearLayout rows, String title, String detail) {
         LinearLayout block = new LinearLayout(activity);
         block.setOrientation(LinearLayout.VERTICAL);
-        block.setPadding(host.dp(7), host.dp(8), host.dp(7), host.dp(8));
-        TextView heading = text(title, 11, "#E8B64C");
-        TextView description = text(detail, 10, "#BFC1C4");
+        block.setPadding(host.dp(8), host.dp(9), host.dp(8), host.dp(9));
+
+        TextView heading = text(title, 13f, ACCENT);
+        TextView description = text(detail, 12f, SECONDARY_TEXT);
         description.setPadding(0, host.dp(4), 0, 0);
-        description.setLineSpacing(host.dp(1), 1f);
+        description.setLineSpacing(host.dp(2), 1f);
+
         block.addView(heading);
         block.addView(description);
-        addDivider(rows, block);
+        rows.addView(block, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    private void addDivider(LinearLayout rows, View row) {
-        rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        View divider = new View(activity);
-        divider.setBackgroundColor(Color.rgb(42, 44, 47));
-        rows.addView(divider, new LinearLayout.LayoutParams(-1, host.dp(1)));
-    }
-
-    private TextView text(String value, int size, String color) {
+    private TextView text(String value, float sizeSp, int color) {
         TextView view = new TextView(activity);
         view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(Color.parseColor(color));
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        view.setTextColor(color);
+        view.setIncludeFontPadding(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            int minSize = Math.min(10, (int) sizeSp);
+            view.setAutoSizeTextTypeUniformWithConfiguration(
+                    minSize, (int) sizeSp, 1, TypedValue.COMPLEX_UNIT_SP);
+        }
         return view;
+    }
+
+    private int menuPanelWidth() {
+        View workspace = activity.findViewById(R.id.right_workspace);
+        int width = workspace == null ? 0 : workspace.getWidth();
+        if (width <= 0) {
+            width = activity.getResources().getDisplayMetrics().widthPixels / 3;
+        }
+        return width;
+    }
+
+    private int menuPanelHeight() {
+        View settings = activity.findViewById(R.id.settings_panel);
+        int height = settings == null ? 0 : settings.getHeight();
+        if (height <= 0) {
+            View workspace = activity.findViewById(R.id.right_workspace);
+            View actions = activity.findViewById(R.id.capture_actions);
+            height = workspace == null ? 0 : workspace.getHeight();
+            if (actions != null) height -= actions.getHeight();
+        }
+        return height > 0 ? height : ViewGroup.LayoutParams.MATCH_PARENT;
+    }
+
+    private interface SectionBuilder {
+        void build(LinearLayout section);
     }
 }
