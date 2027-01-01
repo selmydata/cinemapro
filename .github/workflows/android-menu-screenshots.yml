@@ -4,10 +4,9 @@ on:
   push:
     branches:
       - main
-      - ui/sony-menu-revamp
       - feature/full-sensor-framing
     paths:
-      - '.github/workflows/android-menu-screenshots.yml'
+      - '.github/workflows/**'
       - 'app/**'
       - 'build.gradle'
       - 'settings.gradle'

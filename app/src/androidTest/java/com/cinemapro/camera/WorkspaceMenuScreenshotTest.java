@@ -167,8 +167,11 @@ public final class WorkspaceMenuScreenshotTest {
                 View overlay = menuOverlay(activity);
                 View heading = overlay == null ? null
                         : overlay.findViewWithTag("workspace-menu-title");
+                View panel = overlay == null ? null
+                        : overlay.findViewWithTag("workspace-menu-panel");
                 ready.set(heading instanceof TextView
-                        && title.contentEquals(((TextView) heading).getText()));
+                        && title.contentEquals(((TextView) heading).getText())
+                        && panel != null && panel.getWidth() > 0);
             });
             if (!ready.get()) Thread.sleep(100L);
         }
