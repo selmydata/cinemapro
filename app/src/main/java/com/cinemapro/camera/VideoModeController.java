@@ -3,22 +3,16 @@ package com.cinemapro.camera;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.util.Size;
-import android.view.Gravity;
 import android.view.SurfaceView;
-import android.view.View;
-import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.TreeSet;
 import java.util.function.Consumer;
 
 /**
- * Owns video-mode selection, persistence, and preview framing.
- *
- * This controller delegates camera operations to CameraController without changing
- * the Camera2 configuration path. Activity-specific UI updates are routed through Host.
+ * Owns video-mode selection, persistence, and aspect-ratio selection.
+ * Camera configuration remains delegated to CameraController.
  */
 final class VideoModeController {
     interface Host {
@@ -47,13 +41,15 @@ final class VideoModeController {
     private final Activity activity;
     private final Host host;
     private final SharedPreferences preferences;
+    private final PreviewLayoutController previewLayoutController;
     private final SurfaceView preview;
 
     VideoModeController(Activity activity, Host host, SharedPreferences preferences,
-            SurfaceView preview) {
+            PreviewLayoutController previewLayoutController, SurfaceView preview) {
         this.activity = activity;
         this.host = host;
         this.preferences = preferences;
+        this.previewLayoutController = previewLayoutController;
         this.preview = preview;
     }
 
@@ -190,28 +186,8 @@ final class VideoModeController {
     }
 
     void adjustPreviewBounds() {
-        Size selectedSize = host.getVideoModeSelectedSize();
-        if (selectedSize == null || preview == null) return;
-        FrameLayout container = activity.findViewById(R.id.viewfinder_container);
-        if (container == null) return;
-
-        int availableWidth = container.getWidth()
-                - container.getPaddingLeft() - container.getPaddingRight();
-        int availableHeight = container.getHeight()
-                - container.getPaddingTop() - container.getPaddingBottom();
-        if (availableWidth <= 0 || availableHeight <= 0) return;
-
-        double sourceRatio = (double) selectedSize.getWidth() / selectedSize.getHeight();
-        int previewWidth = availableWidth;
-        int previewHeight = (int) Math.round(previewWidth / sourceRatio);
-        if (previewHeight > availableHeight) {
-            previewHeight = availableHeight;
-            previewWidth = (int) Math.round(previewHeight * sourceRatio);
-        }
-
-        preview.setLayoutParams(new FrameLayout.LayoutParams(
-                previewWidth, previewHeight, Gravity.CENTER));
-        updateAspectFraming(previewWidth, previewHeight);
+        previewLayoutController.adjustPreviewBounds(
+                host.getVideoModeSelectedSize(), preview, getSelectedAspectRatio());
     }
 
     private double getSelectedAspectRatio() {
@@ -229,43 +205,6 @@ final class VideoModeController {
             return selectedSize == null ? 16d / 9d
                     : (double) selectedSize.getWidth() / selectedSize.getHeight();
         }
-    }
-
-    private void updateAspectFraming(int previewWidth, int previewHeight) {
-        View guides = activity.findViewById(R.id.frame_lines);
-        View top = activity.findViewById(R.id.aspect_mask_top);
-        View bottom = activity.findViewById(R.id.aspect_mask_bottom);
-        View left = activity.findViewById(R.id.aspect_mask_left);
-        View right = activity.findViewById(R.id.aspect_mask_right);
-        if (guides == null || top == null || bottom == null || left == null || right == null) return;
-
-        double sourceRatio = (double) previewWidth / previewHeight;
-        double targetRatio = getSelectedAspectRatio();
-        int frameWidth = previewWidth;
-        int frameHeight = previewHeight;
-        if (targetRatio > sourceRatio) {
-            frameHeight = Math.max(1, (int) Math.round(previewWidth / targetRatio));
-        } else if (targetRatio < sourceRatio) {
-            frameWidth = Math.max(1, (int) Math.round(previewHeight * targetRatio));
-        }
-
-        guides.setLayoutParams(new FrameLayout.LayoutParams(frameWidth, frameHeight, Gravity.CENTER));
-        int horizontalInset = Math.max(0, (previewWidth - frameWidth) / 2);
-        int verticalInset = Math.max(0, (previewHeight - frameHeight) / 2);
-
-        setAspectMask(top, previewWidth, verticalInset, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        setAspectMask(bottom, previewWidth, verticalInset, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        setAspectMask(left, horizontalInset, previewHeight, Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        setAspectMask(right, horizontalInset, previewHeight, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-    }
-
-    private void setAspectMask(View mask, int width, int height, int gravity) {
-        if (width <= 0 || height <= 0) {
-            mask.setVisibility(View.GONE);
-            return;
-        }
-        mask.setLayoutParams(new FrameLayout.LayoutParams(width, height, gravity));
-        mask.setVisibility(View.VISIBLE);
     }
 
     void chooseAspectRatio() {
