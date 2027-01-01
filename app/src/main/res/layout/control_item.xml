@@ -1,41 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layout_margin="1dp"
-    android:background="#050607"
+    android:background="#080808"
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingStart="7dp"
-    android:paddingTop="2dp"
-    android:paddingEnd="5dp"
-    android:paddingBottom="2dp">
+    android:paddingTop="4dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="3dp">
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/control_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/control_label"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="CONTROL"
-            android:textColor="#C1C3C6"
-            android:textSize="8sp"
-            android:letterSpacing="0.04"
-            android:maxLines="1" />
-
-        <TextView
-            android:id="@+id/control_chevron"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="›"
-            android:textColor="#777C82"
-            android:textSize="16sp"
-            android:gravity="center" />
-    </LinearLayout>
+        android:text="CONTROL"
+        android:textColor="#C8C8C8"
+        android:textSize="8sp"
+        android:maxLines="1" />
 
     <TextView
         android:id="@+id/control_value"
@@ -43,9 +26,14 @@
         android:layout_height="wrap_content"
         android:paddingTop="1dp"
         android:text="VALUE"
-        android:textColor="#E8B64C"
-        android:textSize="13sp"
+        android:textColor="#F0A51A"
+        android:textSize="15sp"
         android:maxLines="1"
         android:ellipsize="end" />
 
+    <TextView
+        android:id="@+id/control_chevron"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
 </LinearLayout>
