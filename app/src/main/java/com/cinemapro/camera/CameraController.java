@@ -364,6 +364,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public Context deviceContext() { return context; }
     @Override public CameraManager deviceManager() { return manager; }
     @Override public CameraLensCatalog lensCatalog() { return lensCatalog; }
+    @Override public CameraVideoCapabilities videoCapabilityProvider() { return videoCapabilities(); }
     @Override public String cameraId() { return cameraId; }
     @Override public void setCameraId(String value) { cameraId = value; }
     @Override public CameraCharacteristics characteristics() { return characteristics; }
