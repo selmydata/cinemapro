@@ -36,11 +36,6 @@ final class CameraSessionHost implements CameraSessionController.Host,
         this.cameraReady = cameraReady;
     }
 
-    void adjustPreviewBounds() {
-        previewLayout.adjustPreviewBounds(videoModes.getSelectedSize(),
-                activity.findViewById(R.id.camera_preview), videoModes.getSelectedAspectRatio());
-    }
-
     void onPermissionsResult(int request, int[] results) {
         permissions.onRequestPermissionsResult(request, results);
     }
@@ -157,7 +152,8 @@ final class CameraSessionHost implements CameraSessionController.Host,
     }
 
     @Override public void adjustPreviewBounds() {
-        adjustPreviewBounds();
+        previewLayout.adjustPreviewBounds(videoModes.getSelectedSize(),
+                activity.findViewById(R.id.camera_preview), videoModes.getSelectedAspectRatio());
     }
 
     @Override public void updateCameraReadouts() {
