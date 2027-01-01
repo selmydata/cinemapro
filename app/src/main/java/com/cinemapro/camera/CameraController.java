@@ -47,7 +47,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /** Camera2 preview, capability discovery, and MediaRecorder video capture. */
-public final class CameraController implements CameraStillCaptureController.Host {
+public final class CameraController implements CameraStillCaptureController.Host, CameraRecordingController.Host {
     public interface Listener {
         void onReady();
         void onError(String message);
@@ -62,6 +62,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     private final CameraLensCatalog lensCatalog;
     private CameraVideoCapabilities videoCapabilities;
     private final CameraStillCaptureController stillCapture;
+    private final CameraRecordingController recordingController;
     private CameraDevice device;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
@@ -92,12 +93,6 @@ public final class CameraController implements CameraStillCaptureController.Host
     private float focusDistance;
     private int colorEffectMode = CaptureRequest.CONTROL_EFFECT_MODE_OFF;
 
-    private MediaRecorder recorder;
-    private ParcelFileDescriptor outputDescriptor;
-    private Uri outputUri;
-    private File outputFile;
-    private boolean recording;
-    private boolean recordingStarting;
 
     private static final class CameraState {
         final String cameraId;
@@ -126,6 +121,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         manager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
         lensCatalog = new CameraLensCatalog(this.context, manager);
         stillCapture = new CameraStillCaptureController(this);
+        recordingController = new CameraRecordingController(this);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
@@ -421,7 +417,7 @@ public final class CameraController implements CameraStillCaptureController.Host
 
     public Size getSelectedVideoSize() { return selectedSize; }
     public int getSelectedFrameRate() { return selectedFps; }
-    public boolean isRecording() { return recording || recordingStarting; }
+    public boolean isRecording() { return recordingController.isRecording(); }
     public boolean isCaptureSessionReady() { return device != null && session != null; }
 
     private boolean supportsManualSensor() {
@@ -641,7 +637,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     }
 
     private void applyCurrentRequest() {
-        if (recording || session == null || request == null) return;
+        if (recordingController.isRecordingActive() || session == null || request == null) return;
         try {
             applySettings(request);
             session.setRepeatingRequest(request.build(), null, null);
@@ -691,218 +687,11 @@ public final class CameraController implements CameraStillCaptureController.Host
     }
 
     public void startRecording(boolean withAudio) {
-        if (device == null || recording || recordingStarting || selectedSize == null
-                || selectedFpsRange == null || !previewBufferReady || session == null) {
-            notifyError(context.getString(R.string.camera_not_ready_recording));
-            return;
-        }
-        if (!getSupportedVideoSizes().contains(selectedSize)
-                || !getSupportedFrameRates(selectedSize).contains(selectedFps)) {
-            notifyError(context.getString(R.string.video_mode_not_supported));
-            return;
-        }
-
-        recordingStarting = true;
-        try {
-            createOutputTarget();
-            recorder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    ? new MediaRecorder(context) : new MediaRecorder();
-            if (withAudio) recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
-            recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            if (outputDescriptor != null) {
-                recorder.setOutputFile(outputDescriptor.getFileDescriptor());
-            } else {
-                recorder.setOutputFile(outputFile.getAbsolutePath());
-            }
-            recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-            if (withAudio) {
-                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-                recorder.setAudioEncodingBitRate(128000);
-                recorder.setAudioSamplingRate(44100);
-                recorder.setAudioChannels(1);
-            }
-            recorder.setOnErrorListener((mediaRecorder, what, extra) -> {
-                failRecording(context.getString(R.string.recorder_error_format, what, extra));
-            });
-            recorder.setOnInfoListener((mediaRecorder, what, extra) -> {
-                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
-                        || what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) {
-                    stopRecording();
-                }
-            });
-            recorder.setVideoSize(selectedSize.getWidth(), selectedSize.getHeight());
-            recorder.setVideoFrameRate(selectedFps);
-            recorder.setVideoEncodingBitRate(recommendedVideoBitRate(selectedSize, selectedFps));
-            recorder.setOrientationHint(getOutputOrientation());
-            recorder.prepare();
-
-            Surface recorderSurface = recorder.getSurface();
-            if (session != null) {
-                try { session.stopRepeating(); } catch (Exception ignored) { }
-                session.close();
-                session = null;
-                request = null;
-            }
-
-            List<Surface> recordingOutputs = new ArrayList<>();
-            recordingOutputs.add(previewSurface);
-            recordingOutputs.add(recorderSurface);
-            Surface imageSurface = stillCapture.surface();
-            if (imageSurface != null) recordingOutputs.add(imageSurface);
-            device.createCaptureSession(recordingOutputs, new CameraCaptureSession.StateCallback() {
-                @Override public void onConfigured(CameraCaptureSession configured) {
-                    if (device == null || recorder == null) {
-                        configured.close();
-                        failRecording(context.getString(R.string.camera_closed_before_recording));
-                        return;
-                    }
-                    try {
-                        session = configured;
-                        CaptureRequest.Builder recordRequest = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
-                        recordRequest.addTarget(previewSurface);
-                        recordRequest.addTarget(recorderSurface);
-                        request = recordRequest;
-                        applySettings(recordRequest);
-                        session.setRepeatingRequest(recordRequest.build(), null, null);
-                        recorder.start();
-                        recordingStarting = false;
-                        recording = true;
-                        if (listener != null) listener.onRecordingStarted();
-                    } catch (Exception e) {
-                        failRecording(context.getString(R.string.recorder_start_failed_format, e.getMessage()));
-                    }
-                }
-                @Override public void onConfigureFailed(CameraCaptureSession failed) {
-                    failRecording(context.getString(R.string.recording_session_config_failed));
-                }
-            }, null);
-        } catch (Exception e) {
-            failRecording(context.getString(R.string.recording_setup_failed_format, e.getMessage()));
-        }
+        recordingController.startRecording(withAudio);
     }
 
     public void stopRecording() {
-        stopRecordingInternal(true);
-    }
-
-    private void stopRecordingInternal(boolean restartPreview) {
-        if (!recording && !recordingStarting) return;
-        boolean saved = false;
-        String failure = null;
-        try {
-            if (session != null) {
-                try { session.stopRepeating(); } catch (Exception ignored) { }
-            }
-            if (recorder != null && recording) {
-                recorder.stop();
-                saved = true;
-            }
-        } catch (Exception e) {
-            saved = hasOutputData();
-            failure = context.getString(R.string.recording_finalize_failed_format, e.getMessage())
-                    + (saved ? " " + context.getString(R.string.partial_file_warning) : "");
-        }
-        String location = saved ? outputLocation() : null;
-        releaseRecorder();
-        publishOutput(saved);
-        recording = false;
-        recordingStarting = false;
-        if (session != null) {
-            session.close();
-            session = null;
-        }
-        request = null;
-        clearOutputReferences();
-        if (failure != null) notifyError(failure);
-        if (listener != null) listener.onRecordingStopped(location);
-        if (restartPreview && !closing && device != null
-                && previewSurface != null && previewSurface.isValid()) {
-            startPreview();
-        }
-    }
-
-    private void failRecording(String message) {
-        if (!recording && !recordingStarting) return;
-        boolean saved = false;
-        if (recording && recorder != null) {
-            try {
-                recorder.stop();
-                saved = true;
-            } catch (Exception ignored) {
-                saved = hasOutputData();
-                if (saved) message += " " + context.getString(R.string.partial_file_warning);
-            }
-        }
-        String location = saved ? outputLocation() : null;
-        releaseRecorder();
-        publishOutput(saved);
-        recording = false;
-        recordingStarting = false;
-        if (session != null) {
-            session.close();
-            session = null;
-        }
-        request = null;
-        clearOutputReferences();
-        if (listener != null) listener.onError(message);
-        if (listener != null) listener.onRecordingStopped(location);
-        if (!closing && device != null && previewSurface != null && previewSurface.isValid()) {
-            startPreview();
-        }
-    }
-
-    private boolean hasOutputData() {
-        try {
-            if (outputFile != null) return outputFile.exists() && outputFile.length() > 0L;
-            return outputDescriptor != null && outputDescriptor.getStatSize() > 0L;
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private void createOutputTarget() throws IOException {
-        String fileName = "CinemaPro_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Video.Media.DISPLAY_NAME, fileName);
-            values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-            values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/CinemaPro");
-            values.put(MediaStore.Video.Media.IS_PENDING, 1);
-            outputUri = context.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
-            if (outputUri == null) throw new IOException(context.getString(R.string.media_store_video_create_failed));
-            outputDescriptor = context.getContentResolver().openFileDescriptor(outputUri, "w");
-            if (outputDescriptor == null) throw new IOException(context.getString(R.string.media_store_video_open_failed));
-        } else {
-            File directory = new File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "CinemaPro");
-            if (!directory.exists() && !directory.mkdirs()) throw new IOException(context.getString(R.string.camera_movies_dir_failed));
-            outputFile = new File(directory, fileName);
-        }
-    }
-
-    private void publishOutput(boolean success) {
-        if (outputUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (success) {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.Video.Media.IS_PENDING, 0);
-                context.getContentResolver().update(outputUri, values, null, null);
-            } else {
-                context.getContentResolver().delete(outputUri, null, null);
-            }
-        } else if (outputFile != null) {
-            if (success) {
-                android.media.MediaScannerConnection.scanFile(context,
-                        new String[]{outputFile.getAbsolutePath()}, new String[]{"video/mp4"}, null);
-            } else {
-                //noinspection ResultOfMethodCallIgnored
-                outputFile.delete();
-            }
-        }
-    }
-
-    private String outputLocation() {
-        if (outputUri != null) return outputUri.toString();
-        return outputFile == null ? null : outputFile.getAbsolutePath();
+        recordingController.stopRecording();
     }
 
     private int getOutputOrientation() {
@@ -946,7 +735,7 @@ public final class CameraController implements CameraStillCaptureController.Host
 
     public void close() {
         closing = true;
-        if (recording || recordingStarting) stopRecordingInternal(false);
+        recordingController.close();
         if (session != null) {
             session.close();
             session = null;
@@ -964,6 +753,37 @@ public final class CameraController implements CameraStillCaptureController.Host
     }
 
 
+
+    @Override public Context recordingContext() { return context; }
+    @Override public CameraDevice recordingDevice() { return device; }
+    @Override public CameraCaptureSession recordingSession() { return session; }
+    @Override public void setRecordingSession(CameraCaptureSession value) { session = value; }
+    @Override public CaptureRequest.Builder recordingRequest() { return request; }
+    @Override public void setRecordingRequest(CaptureRequest.Builder value) { request = value; }
+    @Override public Surface recordingPreviewSurface() { return previewSurface; }
+    @Override public Surface recordingImageSurface() { return stillCapture.surface(); }
+    @Override public Size recordingSelectedSize() { return selectedSize; }
+    @Override public int recordingFrameRate() { return selectedFps; }
+    @Override public Range<Integer> recordingFrameRateRange() { return selectedFpsRange; }
+    @Override public boolean isRecordingPreviewBufferReady() { return previewBufferReady; }
+    @Override public boolean isVideoModeStillSupported(Size size, int fps) {
+        return getSupportedVideoSizes().contains(size) && getSupportedFrameRates(size).contains(fps);
+    }
+    @Override public boolean isCameraClosing() { return closing; }
+    @Override public void applyRecordingSettings(CaptureRequest.Builder builder) { applySettings(builder); }
+    @Override public int recordingOutputOrientation() { return getOutputOrientation(); }
+    @Override public int recommendedRecordingBitRate(Size size, int fps) {
+        return recommendedVideoBitRate(size, fps);
+    }
+    @Override public void restartCameraPreview() { startPreview(); }
+    @Override public void notifyRecordingCameraError(String message) { notifyError(message); }
+    @Override public void onVideoRecordingStarted() {
+        if (listener != null) listener.onRecordingStarted();
+    }
+    @Override public void onVideoRecordingStopped(String location) {
+        if (listener != null) listener.onRecordingStopped(location);
+    }
+
     @Override public Context captureContext() { return context; }
     @Override public StreamConfigurationMap captureStreamMap() { return streamMap; }
     @Override public CameraDevice captureDevice() { return device; }
@@ -972,8 +792,8 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public void setCaptureSession(CameraCaptureSession value) { session = value; }
     @Override public CaptureRequest.Builder captureRequest() { return request; }
     @Override public void setCaptureRequest(CaptureRequest.Builder value) { request = value; }
-    @Override public boolean captureIsRecording() { return recording; }
-    @Override public boolean captureIsRecordingStarting() { return recordingStarting; }
+    @Override public boolean captureIsRecording() { return recordingController.isRecordingActive(); }
+    @Override public boolean captureIsRecordingStarting() { return recordingController.isStarting(); }
     @Override public boolean captureIsManualFocus() { return manualFocus; }
     @Override public void applyCaptureSettings(CaptureRequest.Builder builder) { applySettings(builder); }
     @Override public int captureOutputOrientation() { return getOutputOrientation(); }
