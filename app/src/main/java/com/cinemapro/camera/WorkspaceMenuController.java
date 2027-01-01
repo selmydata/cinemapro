@@ -284,15 +284,10 @@ final class WorkspaceMenuController {
     }
 
     private int menuPanelHeight() {
-        View settings = activity.findViewById(R.id.settings_panel);
-        int height = settings == null ? 0 : settings.getHeight();
-        if (height <= 0) {
-            View workspace = activity.findViewById(R.id.right_workspace);
-            View actions = activity.findViewById(R.id.capture_actions);
-            height = workspace == null ? 0 : workspace.getHeight();
-            if (actions != null) height -= actions.getHeight();
-        }
-        return height > 0 ? height : ViewGroup.LayoutParams.MATCH_PARENT;
+        // This is a global menu, not a child of the camera-controls column.
+        // It must cover the full app content height, including the lower clip
+        // and capture-action area, just like the dimmed overlay behind it.
+        return ViewGroup.LayoutParams.MATCH_PARENT;
     }
 
     private interface SectionBuilder {
