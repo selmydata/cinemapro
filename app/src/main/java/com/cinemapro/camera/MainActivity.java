@@ -12,7 +12,6 @@ import android.os.Build;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.HorizontalScrollView;
-import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
+public final class MainActivity extends Activity implements WorkspacePanelController.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -34,8 +33,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private CameraSessionController cameraSessionController;
     private CinemaMediaRepository mediaRepository;
     private ControlTileController controls;
-    private OptionPanelController optionPanelController;
-    private ProjectSettingsPanel projectSettingsPanel;
+    private WorkspacePanelController workspacePanelController;
     private ClipGalleryController clipGalleryController;
     private PreviewLayoutController previewLayoutController;
     private ClipReelController clipReelController;
@@ -57,8 +55,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         setContentView(R.layout.activity_main);
         controls = new ControlTileController(this);
         mediaRepository = new CinemaMediaRepository(this);
-        optionPanelController = new OptionPanelController(this, this);
-        projectSettingsPanel = new ProjectSettingsPanel(this, optionPanelController, this);
         clipGalleryController = new ClipGalleryController(this, this);
         previewLayoutController = new PreviewLayoutController(this);
         clipReelController = new ClipReelController(this);
@@ -67,6 +63,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         videoModeController = new VideoModeController(preferences, this);
         exposureControlController = new ExposureControlController(this);
+        workspacePanelController = new WorkspacePanelController(this);
         preview = findViewById(R.id.camera_preview);
         cameraSessionController = new CameraSessionController(this, this);
         status = findViewById(R.id.status_text);
@@ -88,7 +85,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         controls.bind(R.id.ev_control, "EV", exposureControlController.exposureCompensationLabel(), exposureControlController::chooseExposureCompensation);
         controls.bind(R.id.ae_lock_control, "AE LOCK", exposureControlController.aeLockLabel(), exposureControlController::chooseAeLock);
 
-        findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
+        findViewById(R.id.menu_button).setOnClickListener(v -> workspacePanelController.showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
         findViewById(R.id.record_button).setOnClickListener(v -> cameraSessionController.toggleRecording());
         findViewById(R.id.grab_button).setOnClickListener(v -> cameraSessionController.captureFrame());
@@ -223,19 +220,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         cameraReadoutController.updateRecordButton(recording);
     }
 
-    private LinearLayout activeOptionPanel;
-    private String activePanelOriginal;
-    private String activePanelSelected;
-    private String activePanelIso;
-    private String activePanelShutter;
-    private boolean restoringOptionPanel;
-    private java.util.function.Consumer<String> activePanelResult;
-
-    private void pick(String title, String[] choices, java.util.function.Consumer<String> result) {
-        showOptionPanel(title, choices, currentControlValue(title), result);
-    }
-
-    private String currentControlValue(String title) {
+    @Override public String currentControlValue(String title) {
         int id;
         switch (title.toUpperCase(Locale.US)) {
             case "ASPECT RATIO": id = R.id.aspect_control; break;
@@ -252,28 +237,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             default: return "";
         }
         return ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).getText().toString();
-    }
-
-    private void showOptionPanel(String title, String[] choices, String original,
-            java.util.function.Consumer<String> result) {
-        showOptionPanel(title, choices, null, original, result);
-    }
-
-    private void showOptionPanel(String title, String[] choices, String[] details,
-            String original, java.util.function.Consumer<String> result) {
-        LinearLayout workspace = findViewById(R.id.right_workspace);
-        ScrollView settings = findViewById(R.id.settings_panel);
-        LinearLayout actions = findViewById(R.id.capture_actions);
-        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
-        activePanelOriginal = original;
-        activePanelSelected = original;
-        activePanelIso = exposureControlController.iso();
-        activePanelShutter = exposureControlController.shutter();
-        activePanelResult = result;
-        settings.setVisibility(View.GONE);
-        activeOptionPanel = optionPanelController.create(title, choices, details, original, result);
-        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
-                new LinearLayout.LayoutParams(-1, 0, 3.15f));
     }
 
     @Override public String currentPanelChoice(String title, String[] choices, String fallback) {
@@ -298,42 +261,9 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         return "Available camera setting";
     }
 
-    @Override public void cancelOptionPanel() {
-        restoringOptionPanel = true;
-        if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
-            if (!activePanelOriginal.equals(activePanelSelected)) activePanelResult.accept(activePanelOriginal);
-            if (!exposureControlController.iso().equals(activePanelIso)
-                    || !exposureControlController.shutter().equals(activePanelShutter)) {
-                exposureControlController.restoreExposureSelection(activePanelIso, activePanelShutter);
-            }
-        }
-        restoringOptionPanel = false;
-        closeOptionPanel();
-    }
-
-    @Override public boolean hasActiveOptionPanel() {
-        return activeOptionPanel != null;
-    }
-
-    @Override public void setActivePanelSelected(String value) {
-        activePanelSelected = value;
-    }
-
-    @Override public void closeOptionPanel() {
-        LinearLayout workspace = findViewById(R.id.right_workspace);
-        ScrollView settings = findViewById(R.id.settings_panel);
-        if (activeOptionPanel != null) workspace.removeView(activeOptionPanel);
-        activeOptionPanel = null;
-        activePanelResult = null;
-        activePanelOriginal = null;
-        activePanelSelected = null;
-        settings.setVisibility(View.VISIBLE);
-        refresh();
-    }
-
     @Override public void onBackPressed() {
-        if (activeOptionPanel != null) cancelOptionPanel();
-        else super.onBackPressed();
+        if (workspacePanelController != null && workspacePanelController.onBackPressed()) return;
+        super.onBackPressed();
     }
 
     @Override public void unsupported(String feature) {
@@ -342,67 +272,20 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                 Toast.LENGTH_LONG).show();
     }
 
-    private void showMenu() {
-        String[] choices = new String[]{
-                "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
-        };
-        String[] details = new String[]{
-                "Rename the active recording project",
-                "Browse captured video clips and frame grabs",
-                "Show or hide the viewfinder composition guides",
-                audioEnabled ? "Microphone input is enabled" : "Microphone input is disabled"
-        };
-        showOptionPanel("PROJECT MENU", choices, details, "", value -> {
-            closeOptionPanel();
-            if ("PROJECT SETTINGS".equals(value)) showProject();
-            else if ("CINEMA LIBRARY".equals(value)) showClips();
-            else if ("FRAME LINES".equals(value)) {
-                View lines = findViewById(R.id.frame_lines);
-                lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            } else if ("AUDIO RECORDING".equals(value)) {
-                showAudioSettings();
-            }
-        });
-    }
-
-    private void showAudioSettings() {
-        String[] choices = new String[]{"MICROPHONE ON", "MICROPHONE OFF"};
-        String[] details = new String[]{
-                "Include microphone audio in new video clips",
-                "Record video without audio input"
-        };
-        String original = audioEnabled ? choices[0] : choices[1];
-        showOptionPanel("AUDIO RECORDING", choices, details, original, value -> {
-            audioEnabled = choices[0].equals(value);
-            preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
-            Toast.makeText(this, audioEnabled ? "Audio recording enabled."
-                    : "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
-        });
-    }
-
-    private void showProject() {
-        if (activeOptionPanel != null) closeOptionPanel();
-        LinearLayout workspace = findViewById(R.id.right_workspace);
-        ScrollView settings = findViewById(R.id.settings_panel);
-        LinearLayout actions = findViewById(R.id.capture_actions);
-        settings.setVisibility(View.GONE);
-
-        activeOptionPanel = projectSettingsPanel.create();
-        workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
-                new LinearLayout.LayoutParams(-1, 0, 3.15f));
-    }
-
-    @Override public String currentProjectName() {
+    public String currentProjectName() {
         return preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
     }
 
-    @Override public void saveProjectName(String value) {
-        preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
-        ((TextView) findViewById(R.id.project_title)).setText(value);
-        closeOptionPanel();
+    @Override public String projectName() {
+        return currentProjectName();
     }
 
-    private void showClips() {
+    @Override public void persistProjectName(String value) {
+        preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
+        ((TextView) findViewById(R.id.project_title)).setText(value);
+    }
+
+    @Override public void showClips() {
         if (!mediaRepository.canRead()) {
             requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
                     REQUEST_STORAGE_PERMISSION);
@@ -411,6 +294,34 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
         List<CinemaMediaItem> items = mediaRepository.query();
         clipGalleryController.show(items, currentProjectName());
+    }
+
+    @Override public void toggleFrameLines() {
+        View lines = findViewById(R.id.frame_lines);
+        lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+    }
+
+    @Override public boolean isAudioRecordingEnabled() {
+        return audioEnabled;
+    }
+
+    @Override public void setAudioRecordingEnabled(boolean enabled) {
+        audioEnabled = enabled;
+        preferences.edit().putBoolean(PREF_AUDIO_ENABLED, audioEnabled).apply();
+        Toast.makeText(this, audioEnabled ? "Audio recording enabled."
+                : "Videos will be recorded without audio.", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override public String isoSelection() {
+        return exposureControlController.iso();
+    }
+
+    @Override public String shutterSelection() {
+        return exposureControlController.shutter();
+    }
+
+    @Override public void restoreExposureSelection(String iso, String shutter) {
+        exposureControlController.restoreExposureSelection(iso, shutter);
     }
 
     @Override public void openMediaItem(CinemaMediaItem item) {
@@ -466,7 +377,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
     @Override public void showExposureOptions(String title, String[] choices, String[] details,
             String original, java.util.function.Consumer<String> result) {
-        showOptionPanel(title, choices, details, original, result);
+        workspacePanelController.showOptionPanel(title, choices, details, original, result);
     }
 
     @Override public void setExposureStatus(String value) {
@@ -475,7 +386,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
     @Override public void showVideoOptionPanel(String title, String[] choices, String[] details,
             String original, java.util.function.Consumer<String> result) {
-        showOptionPanel(title, choices, details, original, result);
+        workspacePanelController.showOptionPanel(title, choices, details, original, result);
     }
 
     @Override public void adjustVideoPreviewBounds() {
@@ -499,7 +410,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     @Override public boolean isRestoringOptionPanel() {
-        return restoringOptionPanel;
+        return workspacePanelController != null && workspacePanelController.isRestoringOptionPanel();
     }
 
     @Override public SurfaceView previewView() { return preview; }
