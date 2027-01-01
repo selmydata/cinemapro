@@ -1188,14 +1188,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         super.onRequestPermissionsResult(request, permissions, results);
         boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         if (request == REQUEST_CAMERA_PERMISSION) {
-            if (granted) {
-                cameraSessionController.requestStartupPermissions();
-            } else {
-                cameraSessionController.cancelPendingRecording();
-                status.setText("CAMERA PERMISSION REQUIRED");
-                Toast.makeText(this, "Camera permission is required to use Cinema Pro.",
-                        Toast.LENGTH_LONG).show();
-            }
+            cameraSessionController.onCameraPermissionResult(granted);
         } else if (request == REQUEST_STORAGE_PERMISSION) {
             if (!granted) {
                 Toast.makeText(this, "Storage permission is needed to list saved files on Android 8–9.",
@@ -1204,11 +1197,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             refreshClipSummary();
             cameraSessionController.openIfReady();
         } else if (request == REQUEST_AUDIO_PERMISSION) {
-            if (granted) {
-                cameraSessionController.startRecording(true);
-            } else {
-                cameraSessionController.promptSilentRecording();
-            }
+            cameraSessionController.onAudioPermissionResult(granted);
         }
     }
 
@@ -1263,6 +1252,12 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
     @Override public void setStatusText(String text) {
         status.setText(text);
+    }
+
+    @Override public void onCameraPermissionDenied() {
+        status.setText("CAMERA PERMISSION REQUIRED");
+        Toast.makeText(this, "Camera permission is required to use Cinema Pro.",
+                Toast.LENGTH_LONG).show();
     }
 
     @Override public void onCameraInitializing() {
