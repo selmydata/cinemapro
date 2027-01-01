@@ -1272,7 +1272,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             if (granted) {
                 requestStartupPermissions();
             } else {
-                pendingRecordingStart = false;
+                cameraSessionController.cancelPendingRecording();
                 status.setText("CAMERA PERMISSION REQUIRED");
                 Toast.makeText(this, "Camera permission is required to use Cinema Pro.",
                         Toast.LENGTH_LONG).show();
