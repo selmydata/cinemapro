@@ -1,12 +1,9 @@
 package com.cinemapro.camera;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.os.Build;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.TextView;
@@ -16,15 +13,13 @@ import java.util.Locale;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
 public final class MainActivity extends Activity implements WorkspacePanelController.Host, MediaWorkspaceController.Host, CameraReadyCoordinator.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
-    private static final int REQUEST_CAMERA_PERMISSION = 7;
-    private static final int REQUEST_AUDIO_PERMISSION = 8;
-    private static final int REQUEST_STORAGE_PERMISSION = 9;
     private static final String PREFS = "cinema_camera_settings";
     private static final String PREF_PROJECT_NAME = "project_name";
     private static final String PREF_AUDIO_ENABLED = "audio_enabled";
 
     private CameraController camera;
     private CameraSessionController cameraSessionController;
+    private PermissionFlowController permissionFlowController;
     private MediaWorkspaceController mediaWorkspaceController;
     private CameraControlsPanelController controlsPanelController;
     private WorkspacePanelController workspacePanelController;
@@ -58,6 +53,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         workspacePanelController = new WorkspacePanelController(this);
         preview = findViewById(R.id.camera_preview);
         cameraSessionController = new CameraSessionController(this, this);
+        permissionFlowController = new PermissionFlowController(this, cameraSessionController,
+                mediaWorkspaceController);
         status = findViewById(R.id.status_text);
         recordingUiController = new RecordingUiController(this, cameraReadoutController,
                 mediaWorkspaceController, videoModeController);
@@ -231,19 +228,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-        if (request == REQUEST_CAMERA_PERMISSION) {
-            cameraSessionController.onCameraPermissionResult(granted);
-        } else if (request == REQUEST_STORAGE_PERMISSION) {
-            if (!granted) {
-                Toast.makeText(this, "Storage permission is needed to list saved files on Android 8–9.",
-                        Toast.LENGTH_LONG).show();
-            }
-            mediaWorkspaceController.refreshClipSummary();
-            cameraSessionController.openIfReady();
-        } else if (request == REQUEST_AUDIO_PERMISSION) {
-            cameraSessionController.onAudioPermissionResult(granted);
-        }
+        permissionFlowController.onRequestPermissionsResult(request, results);
     }
 
     @Override public Activity activity() { return this; }
@@ -299,23 +284,19 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     @Override public void setPreviewSurfaceReady(boolean ready) { previewSurfaceReady = ready; }
 
     @Override public boolean hasCameraPermission() {
-        return checkSelfPermission(Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED;
+        return permissionFlowController.hasCameraPermission();
     }
 
     @Override public boolean hasLegacyStoragePermission() {
-        return Build.VERSION.SDK_INT > 28
-                || checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
-                == PackageManager.PERMISSION_GRANTED;
+        return permissionFlowController.hasLegacyStoragePermission();
     }
 
     @Override public void requestCameraPermission() {
-        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
+        permissionFlowController.requestCameraPermission();
     }
 
     @Override public void requestLegacyStoragePermission() {
-        requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                REQUEST_STORAGE_PERMISSION);
+        permissionFlowController.requestLegacyStoragePermission();
     }
 
     @Override public String preferredCameraId() {
@@ -336,12 +317,11 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     @Override public boolean isAudioEnabled() { return audioEnabled; }
 
     @Override public boolean hasAudioPermission() {
-        return checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED;
+        return permissionFlowController.hasAudioPermission();
     }
 
     @Override public void requestAudioPermission() {
-        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO_PERMISSION);
+        permissionFlowController.requestAudioPermission();
     }
 
     @Override public void setStatusText(String text) {
@@ -364,8 +344,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
 
     @Override protected void onResume() {
         super.onResume();
-        if (checkSelfPermission(Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED) {
+        if (permissionFlowController.hasCameraPermission()) {
             cameraSessionController.openIfReady();
         }
         recordingUiController.updateReadouts();
