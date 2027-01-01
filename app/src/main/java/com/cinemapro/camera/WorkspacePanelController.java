@@ -230,18 +230,6 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
         host.refresh();
     }
 
-    @Override public String isoSelection() {
-        return host.isoSelection();
-    }
-
-    @Override public String shutterSelection() {
-        return host.shutterSelection();
-    }
-
-    @Override public void restoreExposureSelection(String iso, String shutter) {
-        host.restoreExposureSelection(iso, shutter);
-    }
-
     @Override public void cancelOptionPanel() {
         restoringOptionPanel = true;
         if (activePanelResult != null && activePanelOriginal != null && !activePanelOriginal.isEmpty()) {
