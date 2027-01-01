@@ -23,6 +23,9 @@ final class CameraSessionController {
         void onPreviewSurfaceDestroyed();
     }
 
+    private boolean pendingRecordingStart;
+    private boolean pendingRecordingWithAudio;
+
     private final Activity activity;
     private final Host host;
 
@@ -87,6 +90,37 @@ final class CameraSessionController {
                 activity.runOnUiThread(() -> host.onImageCaptureError(message));
             }
         });
+    }
+
+    void startRecording(boolean withAudio) {
+        CameraController camera = host.camera();
+        if (camera == null || !camera.isCaptureSessionReady()) {
+            pendingRecordingStart = true;
+            pendingRecordingWithAudio = withAudio;
+            openIfReady();
+            return;
+        }
+        pendingRecordingStart = false;
+        camera.startRecording(withAudio);
+    }
+
+    void startPendingRecordingIfReady() {
+        CameraController camera = host.camera();
+        if (pendingRecordingStart && camera != null && camera.isCaptureSessionReady()) {
+            boolean withAudio = pendingRecordingWithAudio;
+            pendingRecordingStart = false;
+            camera.startRecording(withAudio);
+        }
+    }
+
+    void captureStill() {
+        CameraController camera = host.camera();
+        if (camera != null) camera.captureStill();
+    }
+
+    void stopRecording() {
+        CameraController camera = host.camera();
+        if (camera != null) camera.stopRecording();
     }
 
     void close() {
