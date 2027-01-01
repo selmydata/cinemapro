@@ -59,12 +59,13 @@ public final class CameraController {
 
     private final Context context;
     private final CameraManager manager;
+    private final CameraLensCatalog lensCatalog;
+    private CameraVideoCapabilities videoCapabilities;
     private CameraDevice device;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
     private CameraCharacteristics characteristics;
     private StreamConfigurationMap streamMap;
-    private List<MediaCodecInfo.VideoCapabilities> avcEncoderCapabilities = Collections.emptyList();
     private String cameraId;
     private Surface previewSurface;
     private SurfaceHolder previewHolder;
@@ -128,6 +129,7 @@ public final class CameraController {
     public CameraController(Context context) {
         this.context = context.getApplicationContext();
         manager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
+        lensCatalog = new CameraLensCatalog(this.context, manager);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
@@ -201,28 +203,7 @@ public final class CameraController {
         }, null);
     }
 
-    public List<String> getAvailableLensIds() {
-        List<String> ids;
-        try {
-            ids = new ArrayList<>(Arrays.asList(manager.getCameraIdList()));
-        } catch (CameraAccessException e) {
-            return Collections.emptyList();
-        }
-        for (int candidate = 0; candidate < 16; candidate++) {
-            String id = String.valueOf(candidate);
-            if (!ids.contains(id) && canDescribeCamera(id)) ids.add(id);
-        }
-        return ids;
-    }
-
-    private boolean canDescribeCamera(String id) {
-        try {
-            return manager.getCameraCharacteristics(id)
-                    .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) != null;
-        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
-            return false;
-        }
-    }
+    public List<String> getAvailableLensIds() { return lensCatalog.getAvailableLensIds(); }
 
     public String getCurrentCameraId() {
         return cameraId;
@@ -232,160 +213,11 @@ public final class CameraController {
         return getLensLabel(cameraId);
     }
 
-    public String getLensLabel(String id) {
-        if (id == null) return context.getString(R.string.lens_camera);
-        try {
-            CameraCharacteristics c = manager.getCameraCharacteristics(id);
-            Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-            String side = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT
-                    ? context.getString(R.string.lens_front)
-                    : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
-                    ? context.getString(R.string.lens_external)
-                    : context.getString(R.string.lens_back);
-            float[] focalLengths = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-            StringBuilder optics = new StringBuilder();
-            if (focalLengths != null) {
-                for (float focal : focalLengths) {
-                    if (optics.length() > 0) optics.append('/');
-                    optics.append(String.format(Locale.US, "%.1fmm", focal));
-                }
-            }
-            if (optics.length() == 0) optics.append(context.getString(R.string.lens_camera));
-            return side + " · " + optics + " · ID " + id;
-        } catch (CameraAccessException e) {
-            return context.getString(R.string.lens_camera_id_format, id);
-        }
-    }
+    public String getLensLabel(String id) { return lensCatalog.getLensLabel(id); }
 
-    public String getLensDetails(String id) {
-        StringBuilder out = new StringBuilder();
-        try {
-            CameraCharacteristics c = manager.getCameraCharacteristics(id);
-            Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-            String side = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT
-                    ? "Front-facing" : facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL
-                    ? "External" : "Rear-facing";
-            out.append(side).append(" camera").append("\nCamera ID: ").append(id);
+    public String getLensDetails(String id) { return lensCatalog.getLensDetails(id); }
 
-            appendFloatList(out, "Focal lengths", c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS), " mm");
-            appendFloatList(out, "Apertures", c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES), "f/");
-
-            Rect active = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
-            if (active != null) {
-                out.append("\nActive sensor area: ").append(active.width()).append(" × ")
-                        .append(active.height()).append(" px");
-            }
-            android.util.SizeF physical = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
-            if (physical != null) {
-                out.append("\nPhysical sensor: ").append(String.format(Locale.US, "%.2f × %.2f mm",
-                        physical.getWidth(), physical.getHeight()));
-            }
-            Float minFocus = c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
-            out.append("\nManual focus: ").append(minFocus != null && minFocus > 0f
-                    ? String.format(Locale.US, "0–%.2f diopters", minFocus) : "Fixed focus");
-            Float zoom = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
-            out.append("\nMaximum digital zoom: ").append(zoom == null
-                    ? "Unknown" : String.format(Locale.US, "%.1f×", zoom));
-            Boolean flash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-            out.append("\nFlash: ").append(Boolean.TRUE.equals(flash) ? "Available" : "Unavailable");
-
-            int[] stabilization = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
-            boolean hasOis = false;
-            if (stabilization != null) {
-                for (int mode : stabilization) {
-                    if (mode == CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) hasOis = true;
-                }
-            }
-            out.append("\nOptical stabilization: ").append(hasOis ? "Supported" : "Not advertised");
-
-            Integer hardware = c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
-            String hardwareName = "Unknown";
-            if (hardware != null) {
-                switch (hardware) {
-                    case CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED: hardwareName = "LIMITED"; break;
-                    case CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL: hardwareName = "FULL"; break;
-                    case CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY: hardwareName = "LEGACY"; break;
-                    case CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3: hardwareName = "LEVEL 3"; break;
-                    case CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL: hardwareName = "EXTERNAL"; break;
-                }
-            }
-            out.append("\nCamera2 hardware level: ").append(hardwareName);
-
-            int[] afModes = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
-            out.append("\nAutofocus modes: ");
-            if (afModes == null || afModes.length == 0) out.append("Not advertised");
-            else {
-                List<String> modes = new ArrayList<>();
-                for (int mode : afModes) {
-                    switch (mode) {
-                        case CaptureRequest.CONTROL_AF_MODE_OFF: modes.add("Off"); break;
-                        case CaptureRequest.CONTROL_AF_MODE_AUTO: modes.add("Auto"); break;
-                        case CaptureRequest.CONTROL_AF_MODE_MACRO: modes.add("Macro"); break;
-                        case CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO: modes.add("Continuous video"); break;
-                        case CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE: modes.add("Continuous photo"); break;
-                        case CaptureRequest.CONTROL_AF_MODE_EDOF: modes.add("EDOF"); break;
-                    }
-                }
-                out.append(join(modes, ", "));
-            }
-
-            if (Build.VERSION.SDK_INT >= 28) {
-                java.util.Set<String> physicalIds = c.getPhysicalCameraIds();
-                if (physicalIds != null && !physicalIds.isEmpty()) {
-                    out.append("\nPhysical camera IDs: ").append(join(new ArrayList<>(physicalIds), ", "));
-                }
-            }
-            StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if (map != null) {
-                Size[] videoSizes = map.getOutputSizes(MediaRecorder.class);
-                if (videoSizes != null && videoSizes.length > 0) {
-                    Arrays.sort(videoSizes, (a, b) -> Long.compare(
-                            (long) b.getWidth() * b.getHeight(), (long) a.getWidth() * a.getHeight()));
-                    out.append("\nLargest video outputs: ");
-                    for (int i = 0; i < Math.min(4, videoSizes.length); i++) {
-                        if (i > 0) out.append(", ");
-                        out.append(videoSizes[i].getWidth()).append("×").append(videoSizes[i].getHeight());
-                    }
-                }
-            }
-        } catch (Exception e) {
-            out.append("\nDiscovery error: ").append(e.getMessage());
-        }
-        return out.toString();
-    }
-
-    private void appendFloatList(StringBuilder out, String label, float[] values, String suffix) {
-        out.append("\n").append(label).append(": ");
-        if (values == null || values.length == 0) {
-            out.append("Not advertised");
-            return;
-        }
-        for (int i = 0; i < values.length; i++) {
-            if (i > 0) out.append(", ");
-            if ("f/".equals(suffix)) {
-                out.append("f/").append(String.format(Locale.US, "%.1f", values[i]));
-            } else {
-                out.append(String.format(Locale.US, "%.1f%s", values[i], suffix));
-            }
-        }
-    }
-
-    private static String join(List<String> values, String separator) {
-        StringBuilder out = new StringBuilder();
-        for (String value : values) {
-            if (out.length() > 0) out.append(separator);
-            out.append(value);
-        }
-        return out.toString();
-    }
-
-    public double getSensorAspectRatio() {
-        if (characteristics == null) return 0d;
-        Rect active = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
-        if (active == null || active.height() == 0 || active.width() == 0) return 0d;
-        return (double) Math.max(active.width(), active.height())
-                / Math.min(active.width(), active.height());
-    }
+    public double getSensorAspectRatio() { return lensCatalog.getSensorAspectRatio(characteristics); }
 
     public boolean switchCamera(String nextCameraId) {
         if (nextCameraId == null || nextCameraId.equals(cameraId)) return true;
@@ -508,95 +340,18 @@ public final class CameraController {
         }
     }
 
-    private String findBackCamera() throws CameraAccessException {
-        for (String id : manager.getCameraIdList()) {
-            CameraCharacteristics c = manager.getCameraCharacteristics(id);
-            Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-            if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) return id;
-        }
-        String[] ids = manager.getCameraIdList();
-        if (ids.length == 0) throw new IllegalStateException(context.getString(R.string.no_cameras_found));
-        return ids[0];
-    }
-
-    private List<MediaCodecInfo.VideoCapabilities> discoverAvcEncoderCapabilities() {
-        List<MediaCodecInfo.VideoCapabilities> result = new ArrayList<>();
-        MediaCodecList codecList = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
-        for (MediaCodecInfo info : codecList.getCodecInfos()) {
-            if (!info.isEncoder()) continue;
-            for (String type : info.getSupportedTypes()) {
-                if (!MediaFormat.MIMETYPE_VIDEO_AVC.equalsIgnoreCase(type)) continue;
-                try {
-                    MediaCodecInfo.CodecCapabilities capabilities = info.getCapabilitiesForType(type);
-                    MediaCodecInfo.VideoCapabilities videoCapabilities =
-                            capabilities.getVideoCapabilities();
-                    if (videoCapabilities != null) {
-                        result.add(videoCapabilities);
-                    }
-                } catch (IllegalArgumentException ignored) { }
-            }
-        }
-        return result;
-    }
-
-    private boolean encoderSupportsSize(Size size) {
-        if (avcEncoderCapabilities.isEmpty()) return true;
-        for (MediaCodecInfo.VideoCapabilities capabilities : avcEncoderCapabilities) {
-            if (capabilities.isSizeSupported(size.getWidth(), size.getHeight())) return true;
-        }
-        return false;
-    }
-
-    private boolean encoderSupportsRate(Size size, int fps) {
-        if (avcEncoderCapabilities.isEmpty()) return fps <= 30;
-        for (MediaCodecInfo.VideoCapabilities capabilities : avcEncoderCapabilities) {
-            if (capabilities.areSizeAndRateSupported(size.getWidth(), size.getHeight(), fps)) return true;
-        }
-        return false;
-    }
-
-    private int recommendedVideoBitRate(Size size, int fps) {
-        long target = (long) size.getWidth() * size.getHeight() * fps / 6L;
-        for (MediaCodecInfo.VideoCapabilities capabilities : avcEncoderCapabilities) {
-            if (capabilities.areSizeAndRateSupported(size.getWidth(), size.getHeight(), fps)) {
-                android.util.Range<Integer> range = capabilities.getBitrateRange();
-                return (int) Math.max(range.getLower(), Math.min(range.getUpper(), target));
-            }
-        }
-        return (int) Math.max(4_000_000L, Math.min(24_000_000L, target));
-    }
+    private String findBackCamera() throws CameraAccessException { return lensCatalog.findBackCamera(); }
 
     public List<Size> getSupportedVideoSizes() {
-        if (streamMap == null) return Collections.emptyList();
-        Size[] sizes = streamMap.getOutputSizes(MediaRecorder.class);
-        if (sizes == null || sizes.length == 0) return Collections.emptyList();
-        List<Size> result = new ArrayList<>();
-        for (Size size : sizes) {
-            if (encoderSupportsSize(size) && !getSupportedFrameRates(size).isEmpty()) {
-                result.add(size);
-            }
-        }
-        Collections.sort(result, new Comparator<Size>() {
-            @Override public int compare(Size a, Size b) {
-                long areaA = (long) a.getWidth() * a.getHeight();
-                long areaB = (long) b.getWidth() * b.getHeight();
-                return Long.compare(areaB, areaA);
-            }
-        });
-        return result;
+        return videoCapabilities().getSupportedVideoSizes(characteristics, streamMap);
     }
 
     public Size getDefaultVideoSize() {
-        List<Size> sizes = getSupportedVideoSizes();
-        return sizes.isEmpty() ? null : sizes.get(0);
+        return videoCapabilities().getDefaultVideoSize(characteristics, streamMap);
     }
 
     public Size findVideoSize(String value) {
-        if (value == null) return null;
-        for (Size size : getSupportedVideoSizes()) {
-            if (formatSize(size).equals(value)) return size;
-        }
-        return null;
+        return videoCapabilities().findVideoSize(characteristics, streamMap, value);
     }
 
     public static String formatSize(Size size) {
@@ -616,65 +371,24 @@ public final class CameraController {
     }
 
     public List<Integer> getSupportedFrameRates(Size size) {
-        if (characteristics == null || streamMap == null || size == null) return Collections.emptyList();
-        Range<Integer>[] ranges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
-        if (ranges == null || ranges.length == 0) return Collections.emptyList();
-
-        long minDurationNs = 0L;
-        try {
-            minDurationNs = streamMap.getOutputMinFrameDuration(MediaRecorder.class, size);
-        } catch (IllegalArgumentException ignored) {
-            // Some HALs omit duration metadata for an otherwise advertised output size.
-        }
-        // A zero minimum-duration value means the HAL did not provide a per-size
-        // throughput limit. Use a conservative 30 FPS ceiling rather than assuming
-        // the camera can sustain the upper end of a global AE range at this size.
-        int durationLimit = minDurationNs > 0L
-                ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : 30;
-
-        // This app uses a regular CameraCaptureSession. 90/120 FPS requires a
-        // constrained high-speed session and must not be advertised as a normal mode.
-        int[] commonRates = new int[]{15, 24, 25, 30, 48, 50, 60};
-        TreeSet<Integer> result = new TreeSet<>();
-        for (Range<Integer> range : ranges) {
-            for (int rate : commonRates) {
-                if (range.contains(rate) && rate <= durationLimit && encoderSupportsRate(size, rate)) {
-                    result.add(rate);
-                }
-            }
-        }
-        return new ArrayList<>(result);
+        return videoCapabilities().getSupportedFrameRates(characteristics, streamMap, size);
     }
 
     public int getMaxFrameRate(Size size) {
-        List<Integer> rates = getSupportedFrameRates(size);
-        if (rates.isEmpty()) return 0;
-        return rates.get(rates.size() - 1);
+        return videoCapabilities().getMaxFrameRate(characteristics, streamMap, size);
     }
 
     private Range<Integer> findFrameRateRange(Size size, int fps) {
-        if (characteristics == null || fps <= 0) return null;
-        Range<Integer>[] ranges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
-        if (ranges == null) return null;
-        long minDurationNs = 0L;
-        try {
-            minDurationNs = streamMap.getOutputMinFrameDuration(MediaRecorder.class, size);
-        } catch (Exception ignored) { }
-        int durationLimit = minDurationNs > 0L ? (int) Math.max(1L, 1_000_000_000L / minDurationNs) : Integer.MAX_VALUE;
-        if (fps > durationLimit) return null;
+        return videoCapabilities().findFrameRateRange(characteristics, streamMap, size, fps);
+    }
 
-        Range<Integer> best = null;
-        int bestSpan = Integer.MAX_VALUE;
-        for (Range<Integer> range : ranges) {
-            if (range.contains(fps)) {
-                int span = range.getUpper() - range.getLower();
-                if (best == null || span < bestSpan) {
-                    best = range;
-                    bestSpan = span;
-                }
-            }
-        }
-        return best;
+    private int recommendedVideoBitRate(Size size, int fps) {
+        return videoCapabilities().recommendedVideoBitRate(size, fps);
+    }
+
+    private CameraVideoCapabilities videoCapabilities() {
+        if (videoCapabilities == null) videoCapabilities = new CameraVideoCapabilities();
+        return videoCapabilities;
     }
 
     public boolean setVideoMode(Size size, int fps) {
