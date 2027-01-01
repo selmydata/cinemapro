@@ -47,11 +47,11 @@
                         android:id="@+id/menu_button"
                         android:layout_width="32dp"
                         android:layout_height="match_parent"
-                        android:contentDescription="Project menu"
+                        android:contentDescription="Menu"
                         android:gravity="center"
-                        android:text="+"
+                        android:text="☰"
                         android:textColor="#E8B64C"
-                        android:textSize="25sp" />
+                        android:textSize="20sp" />
                 </LinearLayout>
 
                 <LinearLayout
