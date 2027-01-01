@@ -34,9 +34,7 @@ final class CameraStillCaptureController {
         CameraDevice captureDevice();
         CameraCharacteristics captureCharacteristics();
         CameraCaptureSession captureSession();
-        void setCaptureSession(CameraCaptureSession session);
         CaptureRequest.Builder captureRequest();
-        void setCaptureRequest(CaptureRequest.Builder request);
         boolean captureIsRecording();
         boolean captureIsRecordingStarting();
         boolean captureIsManualFocus();
