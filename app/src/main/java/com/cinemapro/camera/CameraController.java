@@ -431,7 +431,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         }
     }
     @Override public void onPreviewSessionStartFailed(CameraDevice expected, String message) {
-        if (switchingCamera) {
+        if (deviceLifecycle.isSwitchingCamera()) {
             if (device != null) {
                 device.close();
                 device = null;
