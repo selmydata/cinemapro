@@ -6,7 +6,6 @@ import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.os.Build;
 import android.view.SurfaceView;
 import android.view.View;
@@ -32,6 +31,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     private WorkspacePanelController workspacePanelController;
     private PreviewLayoutController previewLayoutController;
     private CameraReadoutController cameraReadoutController;
+    private RecordingUiController recordingUiController;
     private VideoModeController videoModeController;
     private ExposureControlController exposureControlController;
     private SurfaceView preview;
@@ -39,9 +39,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     private SharedPreferences preferences;
 
     private boolean previewSurfaceReady;
-    private boolean recording;
     private boolean audioEnabled = true;
-    private long recordingStartedAtMs;
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setFlags(1024, 1024);
@@ -59,6 +57,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         preview = findViewById(R.id.camera_preview);
         cameraSessionController = new CameraSessionController(this, this);
         status = findViewById(R.id.status_text);
+        recordingUiController = new RecordingUiController(this, cameraReadoutController,
+                mediaWorkspaceController, videoModeController);
         ((TextView) findViewById(R.id.project_title)).setText(
                 preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
@@ -87,7 +87,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         audioEnabled = preferences.getBoolean(PREF_AUDIO_ENABLED, true);
         cameraSessionController.requestStartupPermissions();
         refresh();
-        updateReadouts();
+        recordingUiController.updateReadouts();
         mediaWorkspaceController.refreshClipSummary();
     }
 
@@ -106,17 +106,11 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public void onReadoutTick() {
-        updateReadouts();
+        recordingUiController.updateReadouts();
     }
 
     @Override public boolean isRecordingForReadout() {
-        return recording;
-    }
-
-    private void updateReadouts() {
-        String clipNumberText = mediaWorkspaceController.nextVideoClipNumber();
-        cameraReadoutController.render(recording, recordingStartedAtMs, videoModeController.parseFrameRate(),
-                clipNumberText);
+        return recordingUiController.isRecording();
     }
 
     @Override public void onCameraSessionReady() {
@@ -131,55 +125,28 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         exposureControlController.applyFocusControl();
         exposureControlController.applyExposureCompensation();
         exposureControlController.applyAeLock();
-        updateReadouts();
+        recordingUiController.updateReadouts();
         cameraSessionController.startPendingRecordingIfReady();
     }
 
     @Override public void onCameraSessionError(String message) {
-        recording = false;
-        updateRecordButton();
-        videoModeController.syncCurrentLens();
-        status.setText("CAMERA ERROR");
-        cameraReadoutController.stopTicker();
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        recordingUiController.onCameraSessionError(message);
     }
 
     @Override public void onRecordingStarted() {
-        recording = true;
-        recordingStartedAtMs = SystemClock.elapsedRealtime();
-        status.setText("RECORDING");
-        ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
-        updateRecordButton();
-        cameraReadoutController.startTicker();
+        recordingUiController.onRecordingStarted();
     }
 
     @Override public void onRecordingStopped(String savedLocation) {
-        recording = false;
-        status.setText("CAMERA READY");
-        updateRecordButton();
-        cameraReadoutController.stopTicker();
-        updateReadouts();
-        if (savedLocation != null) {
-            String destination = savedLocation.startsWith("content://")
-                    ? "Movies/CinemaPro" : "app-specific Movies/CinemaPro storage";
-            Toast.makeText(this, "Video saved to " + destination + ".", Toast.LENGTH_LONG).show();
-        } else {
-            Toast.makeText(this, "Recording was not saved.", Toast.LENGTH_LONG).show();
-        }
-        mediaWorkspaceController.refreshClipSummary();
+        recordingUiController.onRecordingStopped(savedLocation);
     }
 
     @Override public void onImageCaptured(String savedLocation) {
-        status.setText(recording ? "RECORDING" : "CAMERA READY");
-        mediaWorkspaceController.refreshClipSummary();
-        String destination = savedLocation.startsWith("content://")
-                ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
-        Toast.makeText(this, "Frame saved to " + destination + ".", Toast.LENGTH_LONG).show();
+        recordingUiController.onImageCaptured(savedLocation);
     }
 
     @Override public void onImageCaptureError(String message) {
-        status.setText(recording ? "RECORDING" : "CAMERA READY");
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        recordingUiController.onImageCaptureError(message);
     }
 
     private void adjustPreviewBounds() {
@@ -200,10 +167,6 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
             return false;
         }
         return true;
-    }
-
-    private void updateRecordButton() {
-        cameraReadoutController.updateRecordButton(recording);
     }
 
     @Override public String currentControlValue(String title) {
@@ -327,7 +290,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
 
     @Override public SharedPreferences preferences() { return preferences; }
 
-    @Override public boolean recording() { return recording; }
+    @Override public boolean recording() { return recordingUiController.isRecording(); }
 
     @Override public int frameRate() { return videoModeController.parseFrameRate(); }
 
@@ -436,8 +399,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public void onPreviewSurfaceDestroyed() {
-        recording = false;
-        updateRecordButton();
+        recordingUiController.onPreviewSurfaceDestroyed();
     }
 
     @Override protected void onResume() {
@@ -446,20 +408,18 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
                 == PackageManager.PERMISSION_GRANTED) {
             cameraSessionController.openIfReady();
         }
-        updateReadouts();
+        recordingUiController.updateReadouts();
         mediaWorkspaceController.refreshClipSummary();
     }
 
     @Override protected void onPause() {
-        cameraReadoutController.stopTicker();
+        recordingUiController.onPause();
         cameraSessionController.close();
-        recording = false;
-        updateRecordButton();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
-        cameraReadoutController.stopTicker();
+        recordingUiController.onDestroy();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         super.onDestroy();
     }
