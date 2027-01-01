@@ -44,7 +44,7 @@ import java.text.SimpleDateFormat;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements OptionPanelController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -1303,6 +1303,14 @@ public final class MainActivity extends Activity {
         }
         restoringOptionPanel = false;
         closeOptionPanel();
+    }
+
+    @Override public boolean hasActiveOptionPanel() {
+        return activeOptionPanel != null;
+    }
+
+    @Override public void setActivePanelSelected(String value) {
+        activePanelSelected = value;
     }
 
     void closeOptionPanel() {
