@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
     private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
     private CameraController camera;
+    private ControlTileController controls;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -108,6 +109,7 @@ public final class MainActivity extends Activity {
         getWindow().setFlags(1024, 1024);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
+        controls = new ControlTileController(this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -119,7 +121,7 @@ public final class MainActivity extends Activity {
                 (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         adjustPreviewBounds());
 
-        setControl(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
+        controls.bind(R.id.resolution_control, "RESOLUTION", resolution, this::chooseResolution);
         setControl(R.id.fps_control, "FPS", fps, this::chooseFrameRate);
         setControl(R.id.look_control, "LOOK", look, this::chooseLook);
         setControl(R.id.aspect_control, "ASPECT", aspectRatio, this::chooseAspectRatio);
@@ -165,20 +167,8 @@ public final class MainActivity extends Activity {
         refreshClipSummary();
     }
 
-    private void setControl(int id, String title, String value, Runnable action) {
-        LinearLayout item = findViewById(id);
-        ((TextView) item.findViewById(R.id.control_label)).setText(title);
-        ((TextView) item.findViewById(R.id.control_value)).setText(value);
-        item.setOnClickListener(v -> action.run());
-    }
-
-
-    private void update(int id, String value) {
-        ((TextView) ((LinearLayout) findViewById(id)).findViewById(R.id.control_value)).setText(value);
-    }
-
     private void refresh() {
-        update(R.id.resolution_control, resolution);
+        controls.setValue(R.id.resolution_control, resolution);
         update(R.id.fps_control, fps);
         update(R.id.look_control, look);
         update(R.id.aspect_control, aspectRatio);
