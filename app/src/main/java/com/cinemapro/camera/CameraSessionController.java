@@ -104,6 +104,10 @@ final class CameraSessionController {
         camera.startRecording(withAudio);
     }
 
+    void cancelPendingRecording() {
+        pendingRecordingStart = false;
+    }
+
     void startPendingRecordingIfReady() {
         CameraController camera = host.camera();
         if (pendingRecordingStart && camera != null && camera.isCaptureSessionReady()) {
