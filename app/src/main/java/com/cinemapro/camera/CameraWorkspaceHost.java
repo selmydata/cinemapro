@@ -34,6 +34,7 @@ final class CameraWorkspaceHost implements WorkspacePanelController.Host, MediaW
         this.mediaWorkspace = mediaWorkspace;
         this.controlsPanel = controlsPanel;
         this.workspacePanels = workspacePanels;
+        applyGridLinePreference();
     }
 
     void showMenu() {
@@ -121,9 +122,39 @@ final class CameraWorkspaceHost implements WorkspacePanelController.Host, MediaW
     }
 
     @Override public void toggleFrameLines() {
+        setMenuToggleEnabled("grid_lines", !settings.menuToggleEnabled("grid_lines"));
+    }
+
+    @Override public String frameLineValue() {
+        return videoModes.getAspectRatio();
+    }
+
+    @Override public boolean menuToggleEnabled(String key) {
+        return settings.menuToggleEnabled(key);
+    }
+
+    @Override public void setMenuToggleEnabled(String key, boolean enabled) {
+        settings.setMenuToggleEnabled(key, enabled);
+        if ("grid_lines".equals(key)) {
+            View lines = activity.findViewById(R.id.frame_lines);
+            if (lines != null) lines.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    @Override public void chooseFrameLines() {
+        videoModes.chooseAspectRatio();
+    }
+
+    @Override public void calibrateLevel() {
+        Toast.makeText(activity, "Level calibration is not available yet.",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void applyGridLinePreference() {
         View lines = activity.findViewById(R.id.frame_lines);
         if (lines != null) {
-            lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            lines.setVisibility(settings.menuToggleEnabled("grid_lines")
+                    ? View.VISIBLE : View.GONE);
         }
     }
 
