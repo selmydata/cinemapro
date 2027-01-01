@@ -64,6 +64,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private ClipGalleryController clipGalleryController;
     private PreviewLayoutController previewLayoutController;
     private ClipReelController clipReelController;
+    private CameraReadoutController cameraReadoutController;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -105,6 +106,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         clipGalleryController = new ClipGalleryController(this, this);
         previewLayoutController = new PreviewLayoutController(this);
         clipReelController = new ClipReelController(this);
+        cameraReadoutController = new CameraReadoutController(this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -229,63 +231,15 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void updateReadouts() {
-        TextView timecode = findViewById(R.id.timecode_text);
-        if (timecode != null) {
-            long elapsedMs = recording ? SystemClock.elapsedRealtime() - recordingStartedAtMs : 0L;
-            setTimecodeText(elapsedMs);
-        }
-
-        TextView hdr = findViewById(R.id.hdr_readout);
-        if (hdr != null) hdr.setText("HDR OFF");
-
-        TextView codec = findViewById(R.id.codec_readout);
-        if (codec != null) codec.setText("H.264");
-
-        TextView batteryText = findViewById(R.id.battery_readout);
-        if (batteryText != null) {
-            Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            if (battery != null) {
-                int level = battery.getIntExtra("level", -1);
-                int scale = battery.getIntExtra("scale", 100);
-                batteryText.setText(level >= 0 && scale > 0
-                        ? "BAT " + (level * 100 / scale) + "%" : "BAT --");
-            } else {
-                batteryText.setText("BAT --");
-            }
-        }
-
-        TextView memory = findViewById(R.id.memory_readout);
-        if (memory != null) {
-            Runtime runtime = Runtime.getRuntime();
-            long usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
-            memory.setText("APP " + usedMb + "MB");
-        }
-
+        String clipNumberText = null;
         TextView clipNumber = findViewById(R.id.clip_number);
         if (clipNumber != null && canReadCinemaMedia() && !recording) {
             int videos = 0;
             for (CinemaMediaItem item : queryCinemaMedia()) if (item.video) videos++;
-            clipNumber.setText(String.format(Locale.US, "%03d", videos + 1));
+            clipNumberText = String.format(Locale.US, "%03d", videos + 1);
         }
-    }
-
-    private void updateTimecode() {
-        long elapsedMs = recording ? SystemClock.elapsedRealtime() - recordingStartedAtMs : 0L;
-        setTimecodeText(elapsedMs);
-    }
-
-    private void setTimecodeText(long elapsedMs) {
-        TextView timecode = findViewById(R.id.timecode_text);
-        if (timecode == null) return;
-        int selectedFps = Math.max(1, parseFps());
-        long totalFrames = elapsedMs * selectedFps / 1000L;
-        long totalSeconds = totalFrames / selectedFps;
-        int frames = (int) (totalFrames % selectedFps);
-        long hours = totalSeconds / 3600L;
-        long minutes = (totalSeconds / 60L) % 60L;
-        long seconds = totalSeconds % 60L;
-        timecode.setText(String.format(Locale.US, "%02d:%02d:%02d:%02d",
-                hours, minutes, seconds, frames));
+        cameraReadoutController.render(recording, recordingStartedAtMs, parseFps(),
+                clipNumberText);
     }
 
     private void openIfReady() {
@@ -1138,9 +1092,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     private void updateRecordButton() {
-        TextView button = findViewById(R.id.record_button);
-        button.setText(recording ? "STOP" : "REC");
-        button.setContentDescription(recording ? "Stop recording" : "Start recording");
+        cameraReadoutController.updateRecordButton(recording);
     }
 
     private LinearLayout activeOptionPanel;
