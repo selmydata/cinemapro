@@ -30,6 +30,7 @@ final class CameraRecordingController {
         CameraDevice recordingDevice();
         CameraCaptureSession recordingSession();
         void setRecordingSession(CameraCaptureSession session);
+        void setRecordingRequest(CaptureRequest.Builder request);
         Surface recordingPreviewSurface();
         Surface recordingImageSurface();
         Size recordingSelectedSize();
