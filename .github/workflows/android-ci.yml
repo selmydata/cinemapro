@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - refactor/split-mainactivity
+      - refactor/agent-video-mode
   pull_request:
     branches:
       - main
