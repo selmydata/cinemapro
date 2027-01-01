@@ -11,6 +11,9 @@ final class CameraSessionController {
         boolean isPreviewSurfaceReady();
         void setPreviewSurfaceReady(boolean ready);
         boolean hasCameraPermission();
+        boolean hasLegacyStoragePermission();
+        void requestCameraPermission();
+        void requestLegacyStoragePermission();
         String preferredCameraId();
         CameraController camera();
         void setCamera(CameraController camera);
@@ -61,6 +64,17 @@ final class CameraSessionController {
                 host.onPreviewSurfaceDestroyed();
             }
         });
+    }
+
+    void requestStartupPermissions() {
+        if (!host.hasCameraPermission()) {
+            host.requestCameraPermission();
+            return;
+        }
+        if (!host.hasLegacyStoragePermission()) {
+            host.requestLegacyStoragePermission();
+        }
+        openIfReady();
     }
 
     void openIfReady() {
