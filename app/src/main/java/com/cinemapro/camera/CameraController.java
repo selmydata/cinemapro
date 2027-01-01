@@ -47,7 +47,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /** Camera2 preview, capability discovery, and MediaRecorder video capture. */
-public final class CameraController implements CameraStillCaptureController.Host, CameraRecordingController.Host, CameraCaptureSettings.Host {
+public final class CameraController implements CameraStillCaptureController.Host, CameraRecordingController.Host, CameraCaptureSettings.Host, CameraPreviewSessionController.Host {
     public interface Listener {
         void onReady();
         void onError(String message);
@@ -64,6 +64,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     private final CameraStillCaptureController stillCapture;
     private final CameraRecordingController recordingController;
     private final CameraCaptureSettings captureSettings;
+    private final CameraPreviewSessionController previewController;
     private CameraDevice device;
     private CameraCaptureSession session;
     private CaptureRequest.Builder request;
@@ -74,8 +75,6 @@ public final class CameraController implements CameraStillCaptureController.Host
     private SurfaceHolder previewHolder;
     private Listener listener;
     private boolean closing;
-    private Size requestedPreviewBufferSize;
-    private boolean previewBufferReady;
     private CameraState rollbackCameraState;
     private boolean switchingCamera;
 
@@ -114,6 +113,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         stillCapture = new CameraStillCaptureController(this);
         recordingController = new CameraRecordingController(this);
         captureSettings = new CameraCaptureSettings(this);
+        previewController = new CameraPreviewSessionController(this);
     }
 
     public void open(SurfaceHolder holder, Listener callback) {
@@ -447,65 +447,11 @@ public final class CameraController implements CameraStillCaptureController.Host
     }
 
     public void onPreviewSurfaceChanged(int width, int height) {
-        if (requestedPreviewBufferSize == null) return;
-        previewBufferReady = width == requestedPreviewBufferSize.getWidth()
-                && height == requestedPreviewBufferSize.getHeight();
-        if (previewBufferReady && device != null && session == null && !isRecording()) {
-            startPreview();
-        }
+        previewController.onPreviewSurfaceChanged(width, height);
     }
 
     private void startPreview() {
-        if (device == null || previewSurface == null || !previewSurface.isValid()
-                || !previewBufferReady || session != null) return;
-        try {
-            final CameraDevice sessionDevice = device;
-            CaptureRequest.Builder previewRequest = sessionDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            previewRequest.addTarget(previewSurface);
-            List<Surface> outputs = new ArrayList<>();
-            outputs.add(previewSurface);
-            Surface imageSurface = stillCapture.surface();
-            if (imageSurface != null) outputs.add(imageSurface);
-            applySettings(previewRequest);
-            device.createCaptureSession(outputs, new CameraCaptureSession.StateCallback() {
-                @Override public void onConfigured(CameraCaptureSession configured) {
-                    if (device != sessionDevice || closing) {
-                        configured.close();
-                        return;
-                    }
-                    session = configured;
-                    request = previewRequest;
-                    applyCurrentRequest();
-                    if (switchingCamera) {
-                        switchingCamera = false;
-                        rollbackCameraState = null;
-                    }
-                    if (listener != null) listener.onReady();
-                }
-                @Override public void onConfigureFailed(CameraCaptureSession failed) {
-                    failed.close();
-                    if (device != sessionDevice || closing) return;
-                    session = null;
-                    if (switchingCamera) {
-                        device.close();
-                        device = null;
-                        handleCameraOpenFailure(context.getString(R.string.camera_preview_config_failed));
-                    } else {
-                        notifyError(context.getString(R.string.camera_preview_config_failed));
-                    }
-                }
-            }, null);
-        } catch (Exception e) {
-            if (switchingCamera) {
-                if (device != null) {
-                    device.close();
-                    device = null;
-                }
-                handleCameraOpenFailure(context.getString(R.string.camera_preview_start_failed_format, e.getMessage()));
-            } else {
-                notifyError(context.getString(R.string.camera_preview_start_failed_format, e.getMessage()));
-            }
-        }
+        previewController.startPreview();
     }
 
     public Range<Integer> exposureCompensationRange() {
@@ -549,39 +495,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     }
 
     private boolean configurePreviewBufferSize(Size videoSize) {
-        if (previewHolder == null || streamMap == null || videoSize == null) return false;
-        Size[] previewSizes = streamMap.getOutputSizes(SurfaceHolder.class);
-        if (previewSizes == null || previewSizes.length == 0) return false;
-        double targetRatio = (double) videoSize.getWidth() / videoSize.getHeight();
-        Size best = null;
-        double bestRatioDelta = Double.MAX_VALUE;
-        long bestArea = -1L;
-        for (Size candidate : previewSizes) {
-            if (candidate.getWidth() > 1920 || candidate.getHeight() > 1080) continue;
-            double ratio = (double) candidate.getWidth() / candidate.getHeight();
-            double delta = Math.abs(ratio - targetRatio);
-            long area = (long) candidate.getWidth() * candidate.getHeight();
-            if (delta < bestRatioDelta - 0.0001
-                    || (Math.abs(delta - bestRatioDelta) <= 0.0001 && area > bestArea)) {
-                best = candidate;
-                bestRatioDelta = delta;
-                bestArea = area;
-            }
-        }
-        if (best == null) {
-            requestedPreviewBufferSize = null;
-            previewBufferReady = false;
-            return false;
-        }
-
-        requestedPreviewBufferSize = best;
-        android.graphics.Rect frame = previewHolder.getSurfaceFrame();
-        previewBufferReady = frame.width() == best.getWidth()
-                && frame.height() == best.getHeight();
-        if (!previewBufferReady) {
-            previewHolder.setFixedSize(best.getWidth(), best.getHeight());
-        }
-        return true;
+        return previewController.configurePreviewBufferSize(videoSize);
     }
 
     public void captureStill() {
@@ -631,14 +545,63 @@ public final class CameraController implements CameraStillCaptureController.Host
         }
         request = null;
         stillCapture.close(context.getString(R.string.frame_grab_cancelled));
-        requestedPreviewBufferSize = null;
-        previewBufferReady = false;
+        previewController.reset();
         rollbackCameraState = null;
         switchingCamera = false;
     }
 
 
 
+
+
+    @Override public Context previewContext() { return context; }
+    @Override public SurfaceHolder previewHolder() { return previewHolder; }
+    @Override public Surface previewSurface() { return previewSurface; }
+    @Override public Surface stillCaptureSurface() { return stillCapture.surface(); }
+    @Override public StreamConfigurationMap previewStreamMap() { return streamMap; }
+    @Override public CameraDevice previewDevice() { return device; }
+    @Override public CameraCaptureSession previewSession() { return session; }
+    @Override public boolean isPreviewRecording() { return recordingController.isRecording(); }
+    @Override public boolean isPreviewClosing() { return closing; }
+    @Override public void applyPreviewSettings(CaptureRequest.Builder builder) { applySettings(builder); }
+    @Override public boolean isCurrentPreviewDevice(CameraDevice expected) { return device == expected; }
+    @Override public void onPreviewSessionConfigured(CameraDevice expected,
+            CameraCaptureSession configured, CaptureRequest.Builder previewRequest) {
+        if (device != expected || closing) {
+            configured.close();
+            return;
+        }
+        session = configured;
+        request = previewRequest;
+        applyCurrentRequest();
+        if (switchingCamera) {
+            switchingCamera = false;
+            rollbackCameraState = null;
+        }
+        if (listener != null) listener.onReady();
+    }
+    @Override public void onPreviewSessionConfigureFailed(CameraDevice expected) {
+        if (device != expected || closing) return;
+        session = null;
+        if (switchingCamera) {
+            device.close();
+            device = null;
+            handleCameraOpenFailure(context.getString(R.string.camera_preview_config_failed));
+        } else {
+            notifyError(context.getString(R.string.camera_preview_config_failed));
+        }
+    }
+    @Override public void onPreviewSessionStartFailed(CameraDevice expected, String message) {
+        if (switchingCamera) {
+            if (device != null) {
+                device.close();
+                device = null;
+            }
+            handleCameraOpenFailure(message);
+        } else {
+            notifyError(message);
+        }
+    }
 
     @Override public CameraCharacteristics captureSettingsCharacteristics() { return characteristics; }
     @Override public int captureSettingsFrameRate() { return selectedFps; }
@@ -655,7 +618,7 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public Size recordingSelectedSize() { return selectedSize; }
     @Override public int recordingFrameRate() { return selectedFps; }
     @Override public Range<Integer> recordingFrameRateRange() { return selectedFpsRange; }
-    @Override public boolean isRecordingPreviewBufferReady() { return previewBufferReady; }
+    @Override public boolean isRecordingPreviewBufferReady() { return previewController.isBufferReady(); }
     @Override public boolean isVideoModeStillSupported(Size size, int fps) {
         return getSupportedVideoSizes().contains(size) && getSupportedFrameRates(size).contains(fps);
     }
