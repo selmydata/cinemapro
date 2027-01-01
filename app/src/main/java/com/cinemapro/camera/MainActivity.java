@@ -6,7 +6,8 @@ import android.widget.TextView;
 
 /** Android entry point; camera behavior is owned by focused controllers. */
 public final class MainActivity extends Activity {
-    private CameraActivityHost cameraHost;
+    private CameraWorkspaceHost workspaceHost;
+    private CameraSessionHost sessionHost;
     private CameraSessionController cameraSessionController;
     private CameraActivityLifecycleController lifecycleController;
 
@@ -17,39 +18,44 @@ public final class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         CameraSettingsStore settings = new CameraSettingsStore(this);
-        cameraHost = new CameraActivityHost(this, settings);
+        workspaceHost = new CameraWorkspaceHost(this, settings);
+        sessionHost = new CameraSessionHost(this, settings);
+        CameraOptionsHost optionsHost = new CameraOptionsHost(this, settings);
 
-        VideoModeController videoModes = new VideoModeController(settings.preferences(), cameraHost);
-        ExposureControlController exposure = new ExposureControlController(cameraHost);
-        MediaWorkspaceController mediaWorkspace = new MediaWorkspaceController(cameraHost);
+        VideoModeController videoModes = new VideoModeController(settings.preferences(), optionsHost);
+        ExposureControlController exposure = new ExposureControlController(optionsHost);
+        MediaWorkspaceController mediaWorkspace = new MediaWorkspaceController(workspaceHost);
         PreviewLayoutController previewLayout = new PreviewLayoutController(this);
-        CameraReadoutController readouts = new CameraReadoutController(this, cameraHost);
+        CameraReadoutController readouts = new CameraReadoutController(this, sessionHost);
         CameraControlsPanelController controlsPanel =
                 new CameraControlsPanelController(this, videoModes, exposure);
-        WorkspacePanelController workspacePanels = new WorkspacePanelController(cameraHost);
+        WorkspacePanelController workspacePanels = new WorkspacePanelController(workspaceHost);
 
-        cameraSessionController = new CameraSessionController(this, cameraHost);
+        cameraSessionController = new CameraSessionController(this, sessionHost);
         PermissionFlowController permissions =
                 new PermissionFlowController(this, cameraSessionController, mediaWorkspace);
         RecordingUiController recordingUi =
                 new RecordingUiController(this, readouts, mediaWorkspace, videoModes);
         CameraReadyCoordinator cameraReady =
-                new CameraReadyCoordinator(videoModes, exposure, cameraSessionController, cameraHost);
+                new CameraReadyCoordinator(videoModes, exposure, cameraSessionController, sessionHost);
         lifecycleController = new CameraActivityLifecycleController(this, permissions,
                 cameraSessionController, recordingUi, mediaWorkspace);
 
-        cameraHost.attach(videoModes, exposure, recordingUi, cameraReady,
-                permissions, mediaWorkspace, controlsPanel, workspacePanels, previewLayout);
+        workspaceHost.attach(videoModes, exposure, recordingUi, permissions,
+                mediaWorkspace, controlsPanel, workspacePanels);
+        sessionHost.attach(videoModes, previewLayout, permissions, recordingUi, cameraReady);
+        optionsHost.attach(videoModes, exposure, sessionHost, recordingUi,
+                controlsPanel, workspacePanels, previewLayout);
 
         controlsPanel.bind();
         controlsPanel.refresh();
         ((TextView) findViewById(R.id.project_title)).setText(settings.projectName());
         findViewById(R.id.viewfinder_container).addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                        cameraHost.adjustPreviewBounds());
+                        sessionHost.adjustPreviewBounds());
 
-        findViewById(R.id.menu_button).setOnClickListener(view -> cameraHost.showMenu());
-        findViewById(R.id.clips_button).setOnClickListener(view -> cameraHost.showClips());
+        findViewById(R.id.menu_button).setOnClickListener(view -> workspaceHost.showMenu());
+        findViewById(R.id.clips_button).setOnClickListener(view -> workspaceHost.showClips());
         findViewById(R.id.record_button).setOnClickListener(
                 view -> cameraSessionController.toggleRecording());
         findViewById(R.id.grab_button).setOnClickListener(
@@ -62,14 +68,14 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (cameraHost != null && cameraHost.onBackPressed()) return;
+        if (workspaceHost != null && workspaceHost.onBackPressed()) return;
         super.onBackPressed();
     }
 
     @Override public void onRequestPermissionsResult(
             int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (cameraHost != null) cameraHost.onPermissionsResult(requestCode, grantResults);
+        if (sessionHost != null) sessionHost.onPermissionsResult(requestCode, grantResults);
     }
 
     @Override protected void onResume() {
