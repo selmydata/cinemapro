@@ -136,8 +136,13 @@ final class WorkspaceMenuController {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(host.dp(6), 0, host.dp(6), 0);
         TextView name = text(label, 11, "#D5D6D8");
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(name, new LinearLayout.LayoutParams(0, host.dp(40), 1));
         TextView selected = text(value, 11, "#E8B64C");
+        selected.setSingleLine(true);
+        selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        selected.setMaxWidth(host.dp(72));
         selected.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         row.addView(selected, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, host.dp(40)));
