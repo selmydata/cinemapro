@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,13 +40,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @RunWith(AndroidJUnit4.class)
 public final class WorkspaceMenuScreenshotTest {
+    private static final String TAG = "WorkspaceMenuShotCI";
+
     @Rule
     public final GrantPermissionRule appPermissions = GrantPermissionRule.grant(
             Manifest.permission.CAMERA,
             Manifest.permission.RECORD_AUDIO);
 
-    @Test
+    @Test(timeout = 180000L)
     public void capturesMenuExperimentalAndTutorialStates() throws Exception {
+        Log.i(TAG, "Starting menu screenshot interaction test");
         android.app.Instrumentation instrumentation =
                 InstrumentationRegistry.getInstrumentation();
         ScreenshotCollector screenshots = new ScreenshotCollector(instrumentation);
@@ -54,6 +58,7 @@ public final class WorkspaceMenuScreenshotTest {
                      ActivityScenario.launch(MainActivity.class)) {
             SystemClock.sleep(150L);
             screenshots.capture("00-camera-workspace");
+            Log.i(TAG, "Captured initial workspace");
 
             scenario.onActivity(activity -> {
                 View button = activity.findViewById(R.id.menu_button);
@@ -61,6 +66,7 @@ public final class WorkspaceMenuScreenshotTest {
                 assertTrue("Menu button did not accept a click", button.performClick());
             });
             awaitMenu(scenario, "Menu");
+            Log.i(TAG, "Global menu opened");
 
             scenario.onActivity(activity -> {
                 View overlay = menuOverlay(activity);
@@ -91,6 +97,7 @@ public final class WorkspaceMenuScreenshotTest {
                 assertRow(overlay, "menu_action_experimental", "Experimental");
             });
             screenshots.capture("01-global-menu");
+            Log.i(TAG, "Captured global menu");
 
             scenario.onActivity(activity -> {
                 View row = requiredTag(menuOverlay(activity), "menu_toggle_grid_lines");
@@ -100,6 +107,7 @@ public final class WorkspaceMenuScreenshotTest {
                 assertEquals("On", value.getText().toString());
             });
             screenshots.capture("02-menu-grid-lines-on");
+            Log.i(TAG, "Captured grid-line toggle");
 
             scenario.onActivity(activity -> {
                 View experimental = requiredTag(menuOverlay(activity),
@@ -114,6 +122,7 @@ public final class WorkspaceMenuScreenshotTest {
                         "Full sensor framing");
             });
             screenshots.capture("03-experimental-menu");
+            Log.i(TAG, "Captured Experimental page");
 
             scenario.onActivity(activity -> {
                 View row = requiredTag(menuOverlay(activity),
@@ -124,11 +133,13 @@ public final class WorkspaceMenuScreenshotTest {
                 assertEquals("On", value.getText().toString());
             });
             screenshots.capture("04-experimental-toggle-on");
+            Log.i(TAG, "Captured full-sensor toggle");
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             SystemClock.sleep(120L);
             awaitMenu(scenario, "Menu");
             screenshots.capture("05-back-to-main-menu");
+            Log.i(TAG, "Captured back navigation");
 
             scenario.onActivity(activity -> {
                 View tutorial = requiredTag(menuOverlay(activity), "menu_action_tutorial");
@@ -136,11 +147,13 @@ public final class WorkspaceMenuScreenshotTest {
             });
             awaitMenu(scenario, "Tutorial");
             screenshots.capture("06-tutorial-page");
+            Log.i(TAG, "Captured Tutorial page");
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             SystemClock.sleep(120L);
             awaitMenu(scenario, "Menu");
             screenshots.capture("07-tutorial-back-to-menu");
+            Log.i(TAG, "Captured Tutorial back navigation");
 
             scenario.onActivity(activity -> {
                 View overlay = menuOverlay(activity);
@@ -153,8 +166,10 @@ public final class WorkspaceMenuScreenshotTest {
                         menuOverlay(activity));
             });
             screenshots.capture("08-menu-dismissed");
+            Log.i(TAG, "Captured dismissed menu");
         } finally {
             screenshots.finish();
+            Log.i(TAG, "Published all screenshots and index");
         }
     }
 
