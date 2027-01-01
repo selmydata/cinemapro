@@ -19,8 +19,6 @@ final class CameraActivityHost implements WorkspacePanelController.Host,
 
     private VideoModeController videoModes;
     private ExposureControlController exposure;
-    private CameraSessionController cameraSession;
-    private CameraReadoutController readouts;
     private RecordingUiController recordingUi;
     private CameraReadyCoordinator cameraReady;
     private PermissionFlowController permissions;
@@ -38,15 +36,12 @@ final class CameraActivityHost implements WorkspacePanelController.Host,
     }
 
     void attach(VideoModeController videoModes, ExposureControlController exposure,
-            CameraSessionController cameraSession, CameraReadoutController readouts,
             RecordingUiController recordingUi, CameraReadyCoordinator cameraReady,
             PermissionFlowController permissions, MediaWorkspaceController mediaWorkspace,
             CameraControlsPanelController controlsPanel, WorkspacePanelController workspacePanels,
             PreviewLayoutController previewLayout) {
         this.videoModes = videoModes;
         this.exposure = exposure;
-        this.cameraSession = cameraSession;
-        this.readouts = readouts;
         this.recordingUi = recordingUi;
         this.cameraReady = cameraReady;
         this.permissions = permissions;
@@ -194,10 +189,6 @@ final class CameraActivityHost implements WorkspacePanelController.Host,
 
     @Override public void requestCameraPermission() {
         permissions.requestCameraPermission();
-    }
-
-    @Override public void requestLegacyStoragePermission() {
-        permissions.requestLegacyStoragePermission();
     }
 
     @Override public String preferredCameraId() {
