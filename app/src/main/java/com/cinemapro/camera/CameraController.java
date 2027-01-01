@@ -301,7 +301,7 @@ public final class CameraController implements CameraStillCaptureController.Host
         }
     }
 
-    private boolean configurePreviewBufferSize(Size videoSize) {
+    @Override public boolean configurePreviewBufferSize(Size videoSize) {
         return previewController.configurePreviewBufferSize(videoSize);
     }
 
@@ -364,7 +364,6 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public Context deviceContext() { return context; }
     @Override public CameraManager deviceManager() { return manager; }
     @Override public CameraLensCatalog lensCatalog() { return lensCatalog; }
-    @Override public CameraVideoCapabilities videoCapabilities() { return videoCapabilities(); }
     @Override public String cameraId() { return cameraId; }
     @Override public void setCameraId(String value) { cameraId = value; }
     @Override public CameraCharacteristics characteristics() { return characteristics; }
@@ -385,10 +384,6 @@ public final class CameraController implements CameraStillCaptureController.Host
     @Override public void setSession(CameraCaptureSession value) { session = value; }
     @Override public void clearCaptureRequest() { request = null; }
     @Override public boolean isClosing() { return closing; }
-    @Override public boolean isRecording() { return recordingController.isRecording(); }
-    @Override public boolean configurePreviewBufferSize(Size size) {
-        return previewController.configurePreviewBufferSize(size);
-    }
     @Override public void startStillCaptureWorker() { stillCapture.start(); }
     @Override public void createStillImageReader(Size size) { stillCapture.createImageReader(size); }
     @Override public void recreateStillImageReader(Size size) { stillCapture.recreateImageReader(size); }
