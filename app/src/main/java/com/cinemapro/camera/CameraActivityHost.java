@@ -60,6 +60,18 @@ final class CameraActivityHost implements WorkspacePanelController.Host,
         return activity;
     }
 
+    void showMenu() {
+        workspacePanels.showMenu();
+    }
+
+    boolean onBackPressed() {
+        return workspacePanels.onBackPressed();
+    }
+
+    void onPermissionsResult(int request, int[] results) {
+        permissions.onRequestPermissionsResult(request, results);
+    }
+
     @Override public int dp(float value) {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
