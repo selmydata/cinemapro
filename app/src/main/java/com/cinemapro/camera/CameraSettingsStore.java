@@ -25,9 +25,7 @@ final class CameraSettingsStore {
     }
 
     void setProjectName(String value) {
-        String normalized = value == null || value.trim().isEmpty()
-                ? DEFAULT_PROJECT_NAME : value.trim();
-        preferences.edit().putString(PREF_PROJECT_NAME, normalized).apply();
+        preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
     }
 
     boolean audioRecordingEnabled() {
