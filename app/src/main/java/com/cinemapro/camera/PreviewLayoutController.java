@@ -16,6 +16,10 @@ final class PreviewLayoutController {
         this.activity = activity;
     }
 
+    void adjustPreviewBounds(Size selectedSize, SurfaceView preview, double targetAspectRatio) {
+        adjustPreviewBounds(selectedSize, preview, targetAspectRatio, false, 0d);
+    }
+
     void adjustPreviewBounds(Size selectedSize, SurfaceView preview, double targetAspectRatio,
             boolean fullSensorFraming, double fullSensorAspectRatio) {
         if (selectedSize == null || preview == null) return;
