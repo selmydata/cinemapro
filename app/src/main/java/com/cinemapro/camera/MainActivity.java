@@ -4,24 +4,20 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.Build;
 import android.view.SurfaceView;
 import android.view.View;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.Collections;
-import java.util.List;
 import java.util.Locale;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements WorkspacePanelController.Host, ClipGalleryController.Host, ClipReelController.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
+public final class MainActivity extends Activity implements WorkspacePanelController.Host, MediaWorkspaceController.Host, CameraSessionController.Host, CameraReadoutController.Host, VideoModeController.Host, ExposureControlController.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -31,12 +27,10 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
 
     private CameraController camera;
     private CameraSessionController cameraSessionController;
-    private CinemaMediaRepository mediaRepository;
+    private MediaWorkspaceController mediaWorkspaceController;
     private ControlTileController controls;
     private WorkspacePanelController workspacePanelController;
-    private ClipGalleryController clipGalleryController;
     private PreviewLayoutController previewLayoutController;
-    private ClipReelController clipReelController;
     private CameraReadoutController cameraReadoutController;
     private VideoModeController videoModeController;
     private ExposureControlController exposureControlController;
@@ -54,10 +48,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
         controls = new ControlTileController(this);
-        mediaRepository = new CinemaMediaRepository(this);
-        clipGalleryController = new ClipGalleryController(this, this);
+        mediaWorkspaceController = new MediaWorkspaceController(this);
         previewLayoutController = new PreviewLayoutController(this);
-        clipReelController = new ClipReelController(this);
         cameraReadoutController = new CameraReadoutController(this, this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -96,7 +88,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         cameraSessionController.requestStartupPermissions();
         refresh();
         updateReadouts();
-        refreshClipSummary();
+        mediaWorkspaceController.refreshClipSummary();
     }
 
     @Override public void refresh() {
@@ -122,13 +114,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     private void updateReadouts() {
-        String clipNumberText = null;
-        TextView clipNumber = findViewById(R.id.clip_number);
-        if (clipNumber != null && mediaRepository.canRead() && !recording) {
-            int videos = 0;
-            for (CinemaMediaItem item : mediaRepository.query()) if (item.video) videos++;
-            clipNumberText = String.format(Locale.US, "%03d", videos + 1);
-        }
+        String clipNumberText = mediaWorkspaceController.nextVideoClipNumber();
         cameraReadoutController.render(recording, recordingStartedAtMs, videoModeController.parseFrameRate(),
                 clipNumberText);
     }
@@ -180,12 +166,12 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         } else {
             Toast.makeText(this, "Recording was not saved.", Toast.LENGTH_LONG).show();
         }
-        refreshClipSummary();
+        mediaWorkspaceController.refreshClipSummary();
     }
 
     @Override public void onImageCaptured(String savedLocation) {
         status.setText(recording ? "RECORDING" : "CAMERA READY");
-        refreshClipSummary();
+        mediaWorkspaceController.refreshClipSummary();
         String destination = savedLocation.startsWith("content://")
                 ? "Pictures/CinemaPro" : "app-specific Pictures/CinemaPro storage";
         Toast.makeText(this, "Frame saved to " + destination + ".", Toast.LENGTH_LONG).show();
@@ -286,16 +272,8 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
     }
 
     @Override public void showClips() {
-        if (!mediaRepository.canRead()) {
-            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                    REQUEST_STORAGE_PERMISSION);
-            return;
-        }
-
-        List<CinemaMediaItem> items = mediaRepository.query();
-        clipGalleryController.show(items, currentProjectName());
+        mediaWorkspaceController.showClips();
     }
-
     @Override public void toggleFrameLines() {
         View lines = findViewById(R.id.frame_lines);
         lines.setVisibility(lines.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
@@ -324,28 +302,6 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
         exposureControlController.restoreExposureSelection(iso, shutter);
     }
 
-    @Override public void openMediaItem(CinemaMediaItem item) {
-        mediaRepository.open(item);
-    }
-
-    private void refreshClipSummary() {
-        LinearLayout reel = findViewById(R.id.clip_reel);
-        HorizontalScrollView reelScroll = findViewById(R.id.clip_reel_scroll);
-        if (reel == null || reelScroll == null) return;
-        if (!mediaRepository.canRead()) {
-            clipReelController.render(reel, reelScroll, Collections.emptyList(),
-                    "STORAGE PERMISSION REQUIRED");
-            return;
-        }
-        List<CinemaMediaItem> items = mediaRepository.query();
-        clipReelController.render(reel, reelScroll, items,
-                items.isEmpty() ? "NO CLIPS RECORDED" : null);
-    }
-
-    @Override public Bitmap loadMediaThumbnail(CinemaMediaItem item) {
-        return mediaRepository.loadThumbnail(item, dp(104), dp(62));
-    }
-
     @Override public int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -360,7 +316,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
                 Toast.makeText(this, "Storage permission is needed to list saved files on Android 8–9.",
                         Toast.LENGTH_LONG).show();
             }
-            refreshClipSummary();
+            mediaWorkspaceController.refreshClipSummary();
             cameraSessionController.openIfReady();
         } else if (request == REQUEST_AUDIO_PERMISSION) {
             cameraSessionController.onAudioPermissionResult(granted);
@@ -491,7 +447,7 @@ public final class MainActivity extends Activity implements WorkspacePanelContro
             cameraSessionController.openIfReady();
         }
         updateReadouts();
-        refreshClipSummary();
+        mediaWorkspaceController.refreshClipSummary();
     }
 
     @Override protected void onPause() {
