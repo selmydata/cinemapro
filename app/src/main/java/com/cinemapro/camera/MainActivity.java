@@ -212,15 +212,14 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         status.setText("RECORDING");
         ((TextView) findViewById(R.id.codec_readout)).setText("H.264");
         updateRecordButton();
-        uiHandler.removeCallbacks(timecodeTicker);
-        uiHandler.post(timecodeTicker);
+        cameraReadoutController.startTicker();
     }
 
     @Override public void onRecordingStopped(String savedLocation) {
         recording = false;
         status.setText("CAMERA READY");
         updateRecordButton();
-        uiHandler.removeCallbacks(timecodeTicker);
+        cameraReadoutController.stopTicker();
         updateReadouts();
         if (savedLocation != null) {
             String destination = savedLocation.startsWith("content://")
@@ -1287,7 +1286,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     @Override protected void onPause() {
-        uiHandler.removeCallbacks(timecodeTicker);
+        cameraReadoutController.stopTicker();
         cameraSessionController.close();
         initializedCameraMode = false;
         recording = false;
@@ -1296,7 +1295,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     }
 
     @Override protected void onDestroy() {
-        uiHandler.removeCallbacks(timecodeTicker);
+        cameraReadoutController.stopTicker();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         super.onDestroy();
     }
