@@ -44,7 +44,7 @@ import java.text.SimpleDateFormat;
 import java.util.TreeSet;
 
 /** Cinema Pro style camera UI backed by Camera2 and MediaRecorder. */
-public final class MainActivity extends Activity implements OptionPanelController.Host {
+public final class MainActivity extends Activity implements OptionPanelController.Host, ProjectSettingsPanel.Host {
     private static final int REQUEST_CAMERA_PERMISSION = 7;
     private static final int REQUEST_AUDIO_PERMISSION = 8;
     private static final int REQUEST_STORAGE_PERMISSION = 9;
@@ -60,6 +60,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private CameraController camera;
     private ControlTileController controls;
     private OptionPanelController optionPanelController;
+    private ProjectSettingsPanel projectSettingsPanel;
     private SurfaceView preview;
     private TextView status;
     private SharedPreferences preferences;
@@ -112,6 +113,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         setContentView(R.layout.activity_main);
         controls = new ControlTileController(this);
         optionPanelController = new OptionPanelController(this, this);
+        projectSettingsPanel = new ProjectSettingsPanel(this, optionPanelController, this);
 
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         aspectRatio = preferences.getString(PREF_ASPECT_RATIO, "16:9");
@@ -1381,62 +1383,19 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         LinearLayout actions = findViewById(R.id.capture_actions);
         settings.setVisibility(View.GONE);
 
-        activeOptionPanel = new SwipeDismissLayout(this, this::cancelOptionPanel);
-        activeOptionPanel.setOrientation(LinearLayout.VERTICAL);
-        activeOptionPanel.setBackgroundColor(android.graphics.Color.rgb(16, 17, 20));
-        activeOptionPanel.setPadding(dp(8), dp(3), dp(8), dp(5));
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView back = optionPanelController.panelText("‹", 27, "#E8B64C");
-        back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> closeOptionPanel());
-        header.addView(back, new LinearLayout.LayoutParams(dp(34), dp(36)));
-        TextView title = optionPanelController.panelText("PROJECT SETTINGS", 12, "#E8E8E8");
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
-        activeOptionPanel.addView(header);
-
-        TextView label = optionPanelController.panelText("PROJECT NAME", 8, "#858A90");
-        label.setPadding(dp(8), dp(8), 0, dp(4));
-        activeOptionPanel.addView(label);
-        EditText name = new EditText(this);
-        name.setSingleLine(true);
-        name.setTextSize(14);
-        name.setTextColor(android.graphics.Color.parseColor("#E8E8E8"));
-        name.setHintTextColor(android.graphics.Color.parseColor("#777C82"));
-        name.setHint("Enter project name");
-        name.setPadding(dp(8), dp(4), dp(8), dp(4));
-        name.setBackgroundColor(android.graphics.Color.rgb(5, 6, 7));
-        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        name.setText(preferences.getString(PREF_PROJECT_NAME, "PROJECT 01"));
-        activeOptionPanel.addView(name, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
-
-        View spacer = new View(this);
-        activeOptionPanel.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout footer = new LinearLayout(this);
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cancel = optionPanelController.panelButton("CANCEL");
-        cancel.setOnClickListener(v -> closeOptionPanel());
-        TextView set = optionPanelController.panelButton("SET");
-        set.setTextColor(android.graphics.Color.parseColor("#E8B64C"));
-        set.setOnClickListener(v -> {
-            String value = name.getText().toString().trim();
-            if (value.isEmpty()) value = "PROJECT 01";
-            preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
-            ((TextView) findViewById(R.id.project_title)).setText(value);
-            closeOptionPanel();
-        });
-        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        cancelParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(cancel, cancelParams);
-        LinearLayout.LayoutParams setParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        setParams.setMargins(dp(2), dp(5), dp(2), 0);
-        footer.addView(set, setParams);
-        activeOptionPanel.addView(footer);
+        activeOptionPanel = projectSettingsPanel.create();
         workspace.addView(activeOptionPanel, workspace.indexOfChild(actions),
                 new LinearLayout.LayoutParams(-1, 0, 3.15f));
+    }
+
+    @Override public String currentProjectName() {
+        return preferences.getString(PREF_PROJECT_NAME, "PROJECT 01");
+    }
+
+    @Override public void saveProjectName(String value) {
+        preferences.edit().putString(PREF_PROJECT_NAME, value).apply();
+        ((TextView) findViewById(R.id.project_title)).setText(value);
+        closeOptionPanel();
     }
 
     private void showClips() {
