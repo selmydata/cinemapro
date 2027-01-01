@@ -58,6 +58,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     private static final String PREF_ASPECT_RATIO = "aspect_ratio";
 
     private CameraController camera;
+    private CinemaMediaRepository mediaRepository;
     private ControlTileController controls;
     private OptionPanelController optionPanelController;
     private ProjectSettingsPanel projectSettingsPanel;
@@ -101,6 +102,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_main);
         controls = new ControlTileController(this);
+        mediaRepository = new CinemaMediaRepository(this);
         optionPanelController = new OptionPanelController(this, this);
         projectSettingsPanel = new ProjectSettingsPanel(this, optionPanelController, this);
         clipGalleryController = new ClipGalleryController(this, this);
@@ -235,7 +237,7 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         TextView clipNumber = findViewById(R.id.clip_number);
         if (clipNumber != null && canReadCinemaMedia() && !recording) {
             int videos = 0;
-            for (CinemaMediaItem item : queryCinemaMedia()) if (item.video) videos++;
+            for (CinemaMediaItem item : mediaRepository.query()) if (item.video) videos++;
             clipNumberText = String.format(Locale.US, "%03d", videos + 1);
         }
         cameraReadoutController.render(recording, recordingStartedAtMs, parseFps(),
@@ -1291,69 +1293,12 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             return;
         }
 
-        List<CinemaMediaItem> items = queryCinemaMedia();
+        List<CinemaMediaItem> items = mediaRepository.query();
         clipGalleryController.show(items, currentProjectName());
     }
 
-    private List<CinemaMediaItem> queryCinemaMedia() {
-        List<CinemaMediaItem> items = new ArrayList<>();
-        queryMediaCollection(items, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true);
-        queryMediaCollection(items, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false);
-        Collections.sort(items, (a, b) -> Long.compare(b.dateAdded, a.dateAdded));
-        return items;
-    }
-
-    private void queryMediaCollection(List<CinemaMediaItem> items, Uri collection, boolean video) {
-        String[] projection = new String[]{
-                MediaStore.MediaColumns._ID,
-                MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.DATE_ADDED
-        };
-        String selection;
-        String[] selectionArgs;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            selection = MediaStore.MediaColumns.RELATIVE_PATH + "=?";
-            selectionArgs = new String[]{(video
-                    ? android.os.Environment.DIRECTORY_MOVIES
-                    : android.os.Environment.DIRECTORY_PICTURES) + "/CinemaPro/"};
-        } else {
-            selection = MediaStore.MediaColumns.DATA + " LIKE ?";
-            selectionArgs = new String[]{"%/CinemaPro/%"};
-        }
-
-        try (Cursor cursor = getContentResolver().query(collection, projection, selection,
-                selectionArgs, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
-            if (cursor == null) return;
-            int idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID);
-            int nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
-            int mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE);
-            int dateColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED);
-            while (cursor.moveToNext()) {
-                long id = cursor.getLong(idColumn);
-                String name = cursor.getString(nameColumn);
-                String mime = cursor.getString(mimeColumn);
-                long date = cursor.getLong(dateColumn);
-                Uri itemUri = Uri.withAppendedPath(collection, String.valueOf(id));
-                items.add(new CinemaMediaItem(itemUri, name == null ? "Untitled" : name,
-                        mime == null ? (video ? "video/mp4" : "image/jpeg") : mime,
-                        date, video));
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, "Could not read Cinema Pro media: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
     @Override public void openMediaItem(CinemaMediaItem item) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(item.uri, item.mimeType);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(this, "No app can open this file.", Toast.LENGTH_SHORT).show();
-        }
+        mediaRepository.open(item);
     }
 
     private void refreshClipSummary() {
@@ -1365,25 +1310,13 @@ public final class MainActivity extends Activity implements OptionPanelControlle
                     "STORAGE PERMISSION REQUIRED");
             return;
         }
-        List<CinemaMediaItem> items = queryCinemaMedia();
+        List<CinemaMediaItem> items = mediaRepository.query();
         clipReelController.render(reel, reelScroll, items,
                 items.isEmpty() ? "NO CLIPS RECORDED" : null);
     }
 
     @Override public Bitmap loadMediaThumbnail(CinemaMediaItem item) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return getContentResolver().loadThumbnail(item.uri, new Size(dp(104), dp(62)), null);
-            }
-            long id = ContentUris.parseId(item.uri);
-            return item.video
-                    ? MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), id,
-                            MediaStore.Video.Thumbnails.MINI_KIND, null)
-                    : MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(), id,
-                            MediaStore.Images.Thumbnails.MINI_KIND, null);
-        } catch (Exception ignored) {
-            return null;
-        }
+        return mediaRepository.loadThumbnail(item, dp(104), dp(62));
     }
 
     @Override public int dp(float value) {
