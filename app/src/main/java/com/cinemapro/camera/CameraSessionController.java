@@ -30,6 +30,7 @@ final class CameraSessionController {
         void requestAudioPermission();
         void setStatusText(String text);
         void onCameraInitializing();
+        void onCameraPermissionDenied();
     }
 
     private boolean pendingRecordingStart;
@@ -75,6 +76,23 @@ final class CameraSessionController {
             host.requestLegacyStoragePermission();
         }
         openIfReady();
+    }
+
+    void onCameraPermissionResult(boolean granted) {
+        if (granted) {
+            requestStartupPermissions();
+        } else {
+            cancelPendingRecording();
+            host.onCameraPermissionDenied();
+        }
+    }
+
+    void onAudioPermissionResult(boolean granted) {
+        if (granted) {
+            startRecording(true);
+        } else {
+            promptSilentRecording();
+        }
     }
 
     void openIfReady() {
