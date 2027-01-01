@@ -134,8 +134,8 @@ public final class MainActivity extends Activity implements OptionPanelControlle
 
         findViewById(R.id.menu_button).setOnClickListener(v -> showMenu());
         findViewById(R.id.clips_button).setOnClickListener(v -> showClips());
-        findViewById(R.id.record_button).setOnClickListener(v -> toggleRecording());
-        findViewById(R.id.grab_button).setOnClickListener(v -> captureFrame());
+        findViewById(R.id.record_button).setOnClickListener(v -> cameraSessionController.toggleRecording());
+        findViewById(R.id.grab_button).setOnClickListener(v -> cameraSessionController.captureFrame());
 
         cameraSessionController.bindPreviewSurface();
 
@@ -178,31 +178,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         return Build.VERSION.SDK_INT >= 29
                 || checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
                 == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void beginRecording() {
-        if (!audioEnabled) {
-            startRecordingWithMode(false);
-        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED) {
-            startRecordingWithMode(true);
-        } else {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},
-                    REQUEST_AUDIO_PERMISSION);
-        }
-    }
-
-    private void startRecordingWithMode(boolean withAudio) {
-        cameraSessionController.startRecording(withAudio);
-    }
-
-    private void promptSilentRecording() {
-        new AlertDialog.Builder(this)
-                .setTitle("Microphone permission denied")
-                .setMessage("This video will not contain audio. Record video without audio?")
-                .setPositiveButton("Record without audio", (dialog, which) -> startRecordingWithMode(false))
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     private void updateReadouts() {
@@ -1018,23 +993,6 @@ public final class MainActivity extends Activity implements OptionPanelControlle
         return true;
     }
 
-    private void captureFrame() {
-        if (!cameraReady()) return;
-        status.setText("GRABBING FRAME");
-        cameraSessionController.captureStill();
-    }
-
-    private void toggleRecording() {
-        if (!cameraReady()) return;
-        if (camera.isRecording()) {
-            status.setText("SAVING VIDEO");
-            cameraSessionController.stopRecording();
-        } else {
-            status.setText(audioEnabled ? "CHECKING MICROPHONE" : "PREPARING RECORDING");
-            beginRecording();
-        }
-    }
-
     private void updateRecordButton() {
         cameraReadoutController.updateRecordButton(recording);
     }
@@ -1286,9 +1244,9 @@ public final class MainActivity extends Activity implements OptionPanelControlle
             cameraSessionController.openIfReady();
         } else if (request == REQUEST_AUDIO_PERMISSION) {
             if (granted) {
-                startRecordingWithMode(true);
+                cameraSessionController.startRecording(true);
             } else {
-                promptSilentRecording();
+                cameraSessionController.promptSilentRecording();
             }
         }
     }
@@ -1311,6 +1269,29 @@ public final class MainActivity extends Activity implements OptionPanelControlle
     @Override public CameraController camera() { return camera; }
 
     @Override public void setCamera(CameraController value) { camera = value; }
+
+    @Override public boolean isCameraReady() {
+        return camera != null && selectedSize != null;
+    }
+
+    @Override public boolean isAudioEnabled() { return audioEnabled; }
+
+    @Override public boolean hasAudioPermission() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override public void requestAudioPermission() {
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO_PERMISSION);
+    }
+
+    @Override public void setStatusText(String text) {
+        status.setText(text);
+    }
+
+    @Override public void onCameraInitializing() {
+        Toast.makeText(this, "Camera is still initializing.", Toast.LENGTH_SHORT).show();
+    }
 
     @Override public void onPreviewSurfaceDestroyed() {
         initializedCameraMode = false;
