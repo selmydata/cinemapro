@@ -1,8 +1,9 @@
 package com.cinemapro.camera;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -10,7 +11,7 @@ import android.widget.TextView;
 import java.util.function.Consumer;
 
 /** Coordinates temporary workspace panels, selection rollback, and project-menu navigation. */
-final class WorkspacePanelController implements OptionPanelController.Host, ProjectSettingsPanel.Host {
+final class WorkspacePanelController implements OptionPanelController.Host, ProjectSettingsPanel.Host, WorkspaceMenuController.Host {
     interface Host {
         Activity activity();
         int dp(float value);
@@ -27,14 +28,22 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
         void setAudioRecordingEnabled(boolean enabled);
         void showClips();
         void toggleFrameLines();
+        String frameLineValue();
+        boolean menuToggleEnabled(String key);
+        void setMenuToggleEnabled(String key, boolean enabled);
+        void chooseFrameLines();
+        void calibrateLevel();
     }
 
     private final Activity activity;
     private final Host host;
     private final OptionPanelController optionPanelController;
     private final ProjectSettingsPanel projectSettingsPanel;
+    private final WorkspaceMenuController menuController;
 
     private LinearLayout activeOptionPanel;
+    private FrameLayout activeMenuOverlay;
+    private String activeMenuPage;
     private String activePanelOriginal;
     private String activePanelSelected;
     private String activePanelIso;
@@ -47,6 +56,7 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
         activity = host.activity();
         optionPanelController = new OptionPanelController(activity, this);
         projectSettingsPanel = new ProjectSettingsPanel(activity, optionPanelController, this);
+        menuController = new WorkspaceMenuController(activity, this);
     }
 
     void showOptionPanel(String title, String[] choices, String original, Consumer<String> result) {
@@ -55,6 +65,7 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
 
     void showOptionPanel(String title, String[] choices, String[] details,
             String original, Consumer<String> result) {
+        closeMenuOverlay();
         LinearLayout workspace = activity.findViewById(R.id.right_workspace);
         ScrollView settings = activity.findViewById(R.id.settings_panel);
         LinearLayout actions = activity.findViewById(R.id.capture_actions);
@@ -71,26 +82,95 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     }
 
     void showMenu() {
-        String[] choices = new String[]{
-                "PROJECT SETTINGS", "CINEMA LIBRARY", "FRAME LINES", "AUDIO RECORDING"
-        };
-        String[] details = new String[]{
-                "Rename the active recording project",
-                "Browse captured video clips and frame grabs",
-                "Show or hide the viewfinder composition guides",
-                host.isAudioRecordingEnabled()
-                        ? "Microphone input is enabled" : "Microphone input is disabled"
-        };
-        showOptionPanel("PROJECT MENU", choices, details, "", value -> {
-            closeOptionPanel();
-            if ("PROJECT SETTINGS".equals(value)) showProject();
-            else if ("CINEMA LIBRARY".equals(value)) host.showClips();
-            else if ("FRAME LINES".equals(value)) host.toggleFrameLines();
-            else if ("AUDIO RECORDING".equals(value)) showAudioSettings();
-        });
+        if (activeOptionPanel != null) closeOptionPanel();
+        showMenuOverlay(menuController.createMenu(), "menu");
+    }
+
+    private void showExperimental() {
+        showMenuOverlay(menuController.createExperimental(), "experimental");
+    }
+
+    private void showTutorial() {
+        showMenuOverlay(menuController.createTutorial(), "tutorial");
+    }
+
+    private void showMenuOverlay(FrameLayout overlay, String page) {
+        closeMenuOverlay();
+        FrameLayout content = activity.findViewById(android.R.id.content);
+        if (content == null) return;
+
+        activeMenuOverlay = overlay;
+        activeMenuPage = page;
+        content.addView(activeMenuOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void closeMenuOverlay() {
+        if (activeMenuOverlay != null
+                && activeMenuOverlay.getParent() instanceof ViewGroup) {
+            ((ViewGroup) activeMenuOverlay.getParent()).removeView(activeMenuOverlay);
+        }
+        activeMenuOverlay = null;
+        activeMenuPage = null;
+    }
+
+    @Override public String frameLineValue() {
+        return host.frameLineValue();
+    }
+
+    @Override public boolean isAudioRecordingEnabled() {
+        return host.isAudioRecordingEnabled();
+    }
+
+    @Override public boolean isToggleEnabled(String key) {
+        return host.menuToggleEnabled(key);
+    }
+
+    @Override public void setToggleEnabled(String key, boolean enabled) {
+        if ("audio_recording".equals(key)) host.setAudioRecordingEnabled(enabled);
+        else host.setMenuToggleEnabled(key, enabled);
+    }
+
+    @Override public void onMenuAction(String action) {
+        switch (action) {
+            case "open_project":
+                closeMenuOverlay();
+                closeOptionPanel();
+                showProject();
+                break;
+            case "cinema_library":
+                closeMenuOverlay();
+                host.showClips();
+                break;
+            case "frame_lines":
+                closeMenuOverlay();
+                host.chooseFrameLines();
+                break;
+            case "level_calibration":
+                host.calibrateLevel();
+                break;
+            case "tutorial":
+                showTutorial();
+                break;
+            case "experimental":
+                showExperimental();
+                break;
+            default:
+                break;
+        }
+    }
+
+    @Override public void dismissMenu() {
+        closeMenuOverlay();
+    }
+
+    @Override public void returnToMenu() {
+        showMenu();
     }
 
     void showProject() {
+        closeMenuOverlay();
         if (activeOptionPanel != null) closeOptionPanel();
         LinearLayout workspace = activity.findViewById(R.id.right_workspace);
         ScrollView settings = activity.findViewById(R.id.settings_panel);
@@ -102,13 +182,21 @@ final class WorkspacePanelController implements OptionPanelController.Host, Proj
     }
 
     boolean onBackPressed() {
+        if (activeMenuOverlay != null) {
+            if (!"menu".equals(activeMenuPage)) {
+                showMenu();
+            } else {
+                closeMenuOverlay();
+            }
+            return true;
+        }
         if (activeOptionPanel == null) return false;
         cancelOptionPanel();
         return true;
     }
 
     boolean hasActivePanel() {
-        return activeOptionPanel != null;
+        return activeOptionPanel != null || activeMenuOverlay != null;
     }
 
     boolean isRestoringOptionPanel() {
